@@ -114,11 +114,15 @@ const fakeXml = `
   <item><title>明石市立天文科学館で「星空散歩」開催 惑星観測が人気 - 朝日新聞</title></item>
   <item><title>森美術館で虹色の彫刻展 季節のコーヒーとともに楽しむ - 美術展ナビ</title></item>
   <item><title>海辺の商店街で焼きたてパンと新茶の朝市 - 地域便り</title></item>
+  <item rdf:about="https://example.com/1"><title>&#x300C;&#x8336;&#x3068;&#x661F;&#x7A7A;&#x300D;&#x304C;&#x4EBA;&#x6C17; &#x300C;&#x4F55;&#x898B;&#x3068;&#x3093;&#x3058;&#x3083;&#xFF01;&#x300D;</title></item>
+  <item><title>ミンカブに不正アクセス 個人情報が漏えい - 速報</title></item>
 </channel></rss>`;
 const ext = extractTopicsFromRssXml([fakeXml], '2027-01-01T00:00:00.000Z', 12);
 assert.ok(ext.items.length >= 4, `expected extracted words, got ${JSON.stringify(ext.items)}`);
 assert.ok(ext.items.some((x) => x.word === '星空散歩'), 'should extract quoted poetic word');
+assert.ok(ext.items.some((x) => x.word === '茶と星空'), 'should decode Hatena hex XML entities');
 assert.ok(ext.items.some((x) => x.word === 'コーヒー'), 'should extract Katakana food word');
+assert.equal(ext.items.some((x) => /何見とんじゃ|不正アクセス|漏えい/.test(x.word)), false, 'should filter chatty quotes and cyber leaks');
 for (const it of ext.items) {
   assert.equal(DARK_NEWS_RE.test(it.word), false, `dark word leaked: ${it.word}`);
 }

@@ -16,10 +16,11 @@ const ALLOWED_BYOK_MODELS = new Set([
 ]);
 
 const RSS_FEEDS = [
-  "https://news.google.com/rss/search?q=%E5%AD%A3%E7%AF%80+OR+%E5%A4%A9%E6%B0%97+OR+%E6%98%9F%E7%A9%BA+OR+%E5%AE%87%E5%AE%99+OR+%E6%B5%B7%E6%B4%8B&hl=ja&gl=JP&ceid=JP:ja",
-  "https://news.google.com/rss/search?q=%E7%BE%8E%E8%A1%93%E9%A4%A8+OR+%E5%9B%B3%E6%9B%B8%E9%A4%A8+OR+%E6%98%A0%E7%94%BB+OR+%E9%9F%B3%E6%A5%BD+OR+%E7%A5%AD%E3%82%8A&hl=ja&gl=JP&ceid=JP:ja",
-  "https://news.google.com/rss/search?q=%E3%82%B3%E3%83%BC%E3%83%92%E3%83%BC+OR+%E3%81%8A%E8%8C%B6+OR+%E3%83%91%E3%83%B3+OR+%E6%97%AC%E3%81%AE%E5%91%B3+OR+%E5%95%86%E5%BA%97%E8%A1%97&hl=ja&gl=JP&ceid=JP:ja",
-  "https://news.google.com/rss?hl=ja&gl=JP&ceid=JP:ja",
+  "https://www.nhk.or.jp/rss/news/cat3.xml",
+  "https://www.nhk.or.jp/rss/news/cat0.xml",
+  "https://b.hatena.ne.jp/hotentry/life.rss",
+  "https://b.hatena.ne.jp/hotentry/knowledge.rss",
+  "https://gigazine.net/news/rss_2.0/",
 ];
 
 const SEASONAL_FALLBACK = {
@@ -64,7 +65,7 @@ const FORBIDDEN_TERMS = [
   "暴君", "救世主", "カリスマ", "支配度", "好感度", "妊娠率",
 ];
 
-const DARK_NEWS_RE = /死亡|死去|殺害|殺人|逮捕|容疑|起訴|遺体|重体|事故|事件|墜落|暴行|詐欺|戦争|攻撃|爆撃|ミサイル|不祥事|横領|火災|死傷|自殺|虐待|地震|津波|土砂|遭難|けが|負傷|通行止め|トランプ|大統領|首相|政権|国会|選挙|与党|野党|捜査|泥棒|裁判|被害|警視庁|容疑者|倒木|警報|不審|強盗|停電|破産|解雇|訴訟|炎上|暴落|関税|軍隊|核|制裁|紛争|テロ|襲撃|撃墜|出血|病死/;
+const DARK_NEWS_RE = /死亡|死去|殺害|殺人|逮捕|容疑|起訴|遺体|重体|事故|事件|墜落|暴行|詐欺|戦争|攻撃|爆撃|ミサイル|不祥事|横領|火災|死傷|自殺|虐待|地震|津波|土砂|遭難|けが|負傷|通行止め|トランプ|大統領|首相|政権|国会|選挙|与党|野党|捜査|泥棒|裁判|被害|警視庁|容疑者|倒木|警報|不審|強盗|停電|破産|解雇|訴訟|炎上|暴落|関税|軍隊|核|制裁|紛争|テロ|襲撃|撃墜|出血|病死|不正アクセス|漏えい|サイバー|流出|スキャンダル|不正行為|死刑|遺恨|抗議|警察|ヤンキー|心霊|呪物|逃走/;
 
 const STOPWORDS = new Set([
   "日本", "全国", "東京", "大阪", "今日", "今年", "来年", "去年", "昨日", "明日",
@@ -153,6 +154,7 @@ function decodeXmlEntities(str) {
     .replace(/&gt;/g, ">")
     .replace(/&quot;/g, "\"")
     .replace(/&#39;|&apos;/g, "'")
+    .replace(/&#x([0-9a-fA-F]+);/gi, (_, h) => String.fromCharCode(parseInt(h, 16)))
     .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)))
     .trim();
 }
@@ -202,7 +204,12 @@ function extractTopicsFromRssXml(xmlList, nowIso, maxItems = 20) {
 
       const qRe = /[「『]([^」』]{2,8})[」』]/g;
       let qm;
-      while ((qm = qRe.exec(title)) !== null) push(qm[1], title, 3);
+      while ((qm = qRe.exec(title)) !== null) {
+        const phrase = qm[1].trim();
+        if (/[！？!?…、。wｗ\s]/.test(phrase)) continue;
+        if (/(?:だよ|だろ|って|ない|する|した|ます|です|から|ので|けど|やん|かな|よね|すべき|すぎる)$/.test(phrase)) continue;
+        push(phrase, title, 3);
+      }
       const kataRe = /[\u30A1-\u30FC]{3,8}/g;
       let km;
       while ((km = kataRe.exec(title)) !== null) push(km[0], title, 2);
@@ -248,7 +255,7 @@ function seasonFromDate(date) {
   return 4;
 }
 
-async function fetchWithTimeout(url, opts = {}, timeoutMs = 5000) {
+async function fetchWithTimeout(url, opts = {}, timeoutMs = 7000) {
   const ctrl = new AbortController();
   const tid = setTimeout(() => ctrl.abort(), timeoutMs);
   try {
@@ -264,8 +271,8 @@ async function refreshDailyTopics(env) {
   const results = await Promise.allSettled(
     RSS_FEEDS.map(async (u) => {
       const res = await fetchWithTimeout(u, {
-        headers: { "User-Agent": "ENGAWA-Terrarium/0.1 (+https://engawa-terrarium.kas33.workers.dev)", Accept: "application/rss+xml, application/xml, text/xml" },
-      }, 5000);
+        headers: { "User-Agent": "Mozilla/5.0 (compatible; EngawaReader/1.0)", Accept: "application/rss+xml, application/xml, text/xml, */*" },
+      }, 7000);
       if (!res.ok) throw new Error("status " + res.status);
       return await res.text();
     })
@@ -402,7 +409,8 @@ export default {
           const cached = await env.ENGAWA_TOPICS_KV.get("daily_topics", "json");
           if (cached && Array.isArray(cached.items) && cached.items.length > 0) {
             const ageMs = Date.now() - Date.parse(cached.updatedAt || "1970-01-01");
-            if (Number.isFinite(ageMs) && ageMs < 6 * 3600 * 1000) {
+            const maxAgeMs = cached.source === "rss-kv" ? 6 * 3600 * 1000 : 120 * 1000;
+            if (Number.isFinite(ageMs) && ageMs < maxAgeMs) {
               pack = cached;
             }
           }
@@ -421,7 +429,9 @@ export default {
           const elapsed = Date.now() - Number(lastStr || 0);
           if (Number.isFinite(elapsed) && elapsed < 180 * 1000) {
             const cached = await env.ENGAWA_TOPICS_KV.get("daily_topics", "json");
-            if (cached) return jsonResp({ ...cached, rateLimited: true });
+            if (cached && cached.source === "rss-kv") {
+              return jsonResp({ ...cached, rateLimited: true });
+            }
           }
         } catch (_) {}
       }

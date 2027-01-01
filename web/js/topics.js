@@ -61,7 +61,7 @@ export const SEASONAL_FALLBACKS = {
   ],
 };
 
-export const DARK_NEWS_RE = /死亡|死去|殺害|殺人|逮捕|容疑|起訴|遺体|重体|事故|事件|墜落|暴行|詐欺|戦争|攻撃|爆撃|ミサイル|不祥事|横領|火災|死傷|自殺|虐待|地震|津波|土砂|遭難|けが|負傷|通行止め|トランプ|大統領|首相|政権|国会|選挙|与党|野党|捜査|泥棒|裁判|被害|警視庁|容疑者|倒木|警報|不審|強盗|停電|破産|解雇|訴訟|炎上|暴落|関税|軍隊|核|制裁|紛争|テロ|襲撃|撃墜|出血|病死/;
+export const DARK_NEWS_RE = /死亡|死去|殺害|殺人|逮捕|容疑|起訴|遺体|重体|事故|事件|墜落|暴行|詐欺|戦争|攻撃|爆撃|ミサイル|不祥事|横領|火災|死傷|自殺|虐待|地震|津波|土砂|遭難|けが|負傷|通行止め|トランプ|大統領|首相|政権|国会|選挙|与党|野党|捜査|泥棒|裁判|被害|警視庁|容疑者|倒木|警報|不審|強盗|停電|破産|解雇|訴訟|炎上|暴落|関税|軍隊|核|制裁|紛争|テロ|襲撃|撃墜|出血|病死|不正アクセス|漏えい|サイバー|流出|スキャンダル|不正行為|死刑|遺恨|抗議|警察|ヤンキー|心霊|呪物|逃走/;
 
 const STOPWORDS = new Set([
   '日本', '全国', '東京', '大阪', '今日', '今年', '来年', '去年', '昨日', '明日',
@@ -85,6 +85,7 @@ function decodeXmlEntities(str) {
     .replace(/&gt;/g, '>')
     .replace(/&quot;/g, '"')
     .replace(/&#39;|&apos;/g, "'")
+    .replace(/&#x([0-9a-fA-F]+);/gi, (_, h) => String.fromCharCode(parseInt(h, 16)))
     .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)))
     .trim();
 }
@@ -142,11 +143,14 @@ export function extractTopicsFromRssXml(xmlList, nowIso = new Date().toISOString
       title = title.replace(/【[^】]*】/g, ' ').replace(/\[[^\]]*\]/g, ' ').trim();
       if (!title || DARK_NEWS_RE.test(title)) continue;
 
-      // 1. Quoted poetic phrases inside 「…」 / 『…』
+      // 1. Quoted poetic phrases inside 「…」 / 『…』 (skip conversational chatter)
       const qRe = /[「『]([^」』]{2,8})[」』]/g;
       let qm;
       while ((qm = qRe.exec(title)) !== null) {
-        pushCandidate(qm[1], title, 3);
+        const phrase = qm[1].trim();
+        if (/[！？!?…、。wｗ\s]/.test(phrase)) continue;
+        if (/(?:だよ|だろ|って|ない|する|した|ます|です|から|ので|けど|やん|かな|よね|すべき|すぎる)$/.test(phrase)) continue;
+        pushCandidate(phrase, title, 3);
       }
 
       // 2. Meaningful Katakana words (3..8 chars)
