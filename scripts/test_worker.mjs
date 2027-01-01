@@ -1,6 +1,6 @@
 // ENGAWA v0.1 — Cloudflare Worker Contract Tests (mock KV & scheduled cron)
 import assert from 'node:assert/strict';
-import worker, { extractTopicsFromRssXml, cleanJoinVoice } from '../worker/index.js';
+import worker, { extractTopicsFromRssXml, cleanJoinVoice, rewriteAssetForRef } from '../worker/index.js';
 
 function makeMockKv() {
   const store = new Map();
@@ -93,9 +93,18 @@ assert.equal(sc.status, 200);
 assert.ok(Array.isArray(sc.json.turns) && sc.json.turns.length >= 2);
 assert.equal(sc.json.turns.some((t) => /川底|IQ|そう[なねよさ]。/.test(t.text)), false);
 
-// 6. scheduled() handler exists and calls waitUntil
+// 6. Cache-busting asset rewriting
+const rwHtml = rewriteAssetForRef('index.html', '<link href="css/engawa.css" /><script src="js/main.js"></script>', 'abcd1234');
+assert.ok(rwHtml.includes('href="css/engawa.css?v=abcd1234"'));
+assert.ok(rwHtml.includes('src="js/main.js?v=abcd1234"'));
+const rwJs = rewriteAssetForRef('js/main.js', "import { x } from './renderer3d.js';", 'abcd1234');
+assert.equal(rwJs, "import { x } from './renderer3d.js?v=abcd1234';");
+const rwVendor = rewriteAssetForRef('vendor/three.module.min.js', "from './foo.js'", 'abcd1234');
+assert.equal(rwVendor, "from './foo.js'");
+
+// 7. scheduled() handler exists and calls waitUntil
 let waited = null;
 await worker.scheduled({}, { ENGAWA_TOPICS_KV: makeMockKv() }, { waitUntil(p) { waited = p; } });
 assert.ok(waited && typeof waited.then === 'function');
 
-console.log('ENGAWA Worker tests PASSED: /api/health, /api/topics, /api/topics/refresh rate-limit, /api/scene, scheduled() OK.');
+console.log('ENGAWA Worker tests PASSED: /api/health, /api/topics, /api/topics/refresh rate-limit, /api/scene, rewriteAssetForRef, scheduled() OK.');

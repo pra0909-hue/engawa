@@ -523,18 +523,30 @@ export default {
       return jsonResp(synthesizeFallbackScene(body));
     }
 
-    // Static asset proxy with edge cache
+    // Static asset proxy with edge cache (keyed by ASSET_GIT_REF) and browser cache-busting
     const meta = ASSET_MAP[path];
     if (!meta || (request.method !== "GET" && request.method !== "HEAD")) {
       return new Response("Not Found", { status: 404 });
     }
     const [relPath, contentType] = meta;
     const ref = (env && env.ASSET_GIT_REF) || "main";
+    const shortRef = String(ref).slice(0, 8);
+    const clientCacheControl = relPath.startsWith("vendor/")
+      ? "public, max-age=604800, immutable"
+      : "no-cache";
     const cacheKey = new Request("https://engawa-cache.local/" + ref + "/" + relPath);
     const cache = typeof caches !== "undefined" ? caches.default : null;
     if (cache) {
       const hit = await cache.match(cacheKey);
-      if (hit) return hit;
+      if (hit) {
+        return new Response(hit.body, {
+          status: 200,
+          headers: {
+            "Content-Type": contentType,
+            "Cache-Control": clientCacheControl,
+          },
+        });
+      }
     }
 
     const sources = [
@@ -545,22 +557,49 @@ export default {
       try {
         const up = await fetchWithTimeout(srcUrl, {}, 6500);
         if (!up.ok) continue;
-        const buf = await up.arrayBuffer();
-        const resp = new Response(buf, {
+        let payload;
+        if (relPath === "index.html" || relPath.startsWith("js/")) {
+          const text = await up.text();
+          payload = rewriteAssetForRef(relPath, text, shortRef);
+        } else {
+          payload = await up.arrayBuffer();
+        }
+        const edgeResp = new Response(payload, {
           status: 200,
           headers: {
             "Content-Type": contentType,
             "Cache-Control": "public, max-age=86400",
           },
         });
+        const clientResp = new Response(edgeResp.clone().body, {
+          status: 200,
+          headers: {
+            "Content-Type": contentType,
+            "Cache-Control": clientCacheControl,
+          },
+        });
         if (cache && ctx && typeof ctx.waitUntil === "function") {
-          ctx.waitUntil(cache.put(cacheKey, resp.clone()));
+          ctx.waitUntil(cache.put(cacheKey, edgeResp));
         }
-        return resp;
+        return clientResp;
       } catch (_) {}
     }
     return new Response("ENGAWA upstream asset temporarily unavailable", { status: 502 });
   },
 };
 
-export { extractTopicsFromRssXml, refreshDailyTopics, cleanJoinVoice };
+function rewriteAssetForRef(relPath, text, shortRef) {
+  const s = String(text || "");
+  if (!shortRef) return s;
+  if (relPath === "index.html") {
+    return s
+      .replace('href="css/engawa.css"', 'href="css/engawa.css?v=' + shortRef + '"')
+      .replace('src="js/main.js"', 'src="js/main.js?v=' + shortRef + '"');
+  }
+  if (relPath.startsWith("js/")) {
+    return s.replace(/(from\s+['"]\.\/[a-zA-Z0-9_-]+\.js)(['"])/g, "$1?v=" + shortRef + "$2");
+  }
+  return s;
+}
+
+export { extractTopicsFromRssXml, refreshDailyTopics, cleanJoinVoice, rewriteAssetForRef };
