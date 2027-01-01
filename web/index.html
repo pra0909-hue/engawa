@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ENGAWA — 海辺の縁側 3人テラリウム</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='15' fill='%23164561'/><path d='M5 21q11-6 22 0v6H5z' fill='%234dbda8'/><path d='M9 19h14v2H9z' fill='%23c49768'/><path d='M11 19v-7h10v7z' fill='%23f6e8c8'/><path d='M7 13l9-6 9 6z' fill='%2356646e'/></svg>" />
+  <link rel="stylesheet" href="css/engawa.css" />
+  <script type="importmap">
+    {"imports":{"three":"./vendor/three.module.min.js"}}
+  </script>
+</head>
+<body>
+  <main aria-label="海辺の縁側 3人テラリウム">
+    <canvas id="glCanvas" aria-label="海辺の縁側ジオラマ"></canvas>
+    <canvas id="hudCanvas" aria-hidden="true"></canvas>
+    <div id="lensMist" aria-hidden="true"></div>
+  </main>
+
+  <!-- Minimal top-left calendar & today's news-word whisper -->
+  <header id="quietHeader">
+    <h1 id="clockLine">春・朝</h1>
+    <div id="clockSub">
+      <span id="weatherText">晴れ</span>
+      <span class="sep" aria-hidden="true">·</span>
+      <span id="windTopicHint">今日の風便り: 読み込み中</span>
+    </div>
+  </header>
+
+  <!-- Revisit away-time postcard -->
+  <div id="awayCard" role="status" aria-live="polite">
+    <div id="awayCardText"></div>
+  </div>
+
+  <!-- Compact transient offering toast -->
+  <div id="noticeToast" role="status" aria-live="polite"></div>
+
+  <!-- Quiet bottom-center cinema subtitle strip + collapsible history log -->
+  <section id="subtitleArea" aria-label="3人の会話">
+    <div id="historyPanel" hidden>
+      <div class="history-head">
+        <span>これまでの会話</span>
+        <button type="button" id="historyCloseBtn" class="subtle-link" aria-label="会話ログを閉じる">閉じる</button>
+      </div>
+      <div id="historyList"></div>
+    </div>
+    <div id="subtitleStrip" aria-live="polite">
+      <span id="subSpeaker">縁側</span>
+      <span id="subText">潮風がゆっくり渡っています…</span>
+      <button type="button" id="historyToggleBtn" class="subtle-link" aria-expanded="false" aria-controls="historyPanel">会話ログ</button>
+    </div>
+  </section>
+
+  <!-- Bottom-right 4 crisp monochrome ivory SVG round buttons -->
+  <nav id="cornerDock" aria-label="静かな操作">
+    <button type="button" id="offerBtn" class="round-btn" popovertarget="offerPopover" title="差し入れ" aria-label="差し入れ">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M5 10h10v5a5 5 0 0 1-10 0v-5z"/>
+        <path d="M15 11h2a2.5 2.5 0 0 1 0 5h-2"/>
+        <path d="M8 6.5c0-1 .8-1.5.8-2.5"/>
+        <path d="M12 6.5c0-1 .8-1.5.8-2.5"/>
+        <path d="M4 20h14"/>
+      </svg>
+    </button>
+    <button type="button" id="soundBtn" class="round-btn" title="環境音" aria-label="環境音">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M11 5L6 9H2v6h4l5 4V5z"/>
+        <line x1="22" y1="9" x2="16" y2="15"/>
+        <line x1="16" y1="9" x2="22" y2="15"/>
+      </svg>
+    </button>
+    <button type="button" id="viewBtn" class="round-btn" title="寄り視点へ" aria-label="寄り視点へ">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <circle cx="12" cy="8" r="3.2"/>
+        <path d="M5.5 20a6.5 6.5 0 0 1 13 0"/>
+      </svg>
+    </button>
+    <button type="button" id="menuBtn" class="round-btn" title="メニュー" aria-label="メニュー" aria-expanded="false" aria-controls="quietMenu">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <circle cx="6" cy="12" r="1.2"/>
+        <circle cx="12" cy="12" r="1.2"/>
+        <circle cx="18" cy="12" r="1.2"/>
+      </svg>
+    </button>
+  </nav>
+
+  <!-- Lightweight native popover for gentle offerings -->
+  <div id="offerPopover" popover="auto" aria-label="そっとした差し入れ">
+    <div class="pop-title">そっとした差し入れ</div>
+    <div class="pop-grid">
+      <button type="button" id="offerTeaBtn">お茶を置く</button>
+      <button type="button" id="offerChimeBtn">風鈴を鳴らす</button>
+      <button type="button" id="offerWeatherBtn">天気を変える</button>
+    </div>
+    <form id="memoForm" class="memo-row">
+      <label for="memoInput" class="sr-only">一言メモ</label>
+      <input type="text" id="memoInput" placeholder="机に一言メモを置く…" maxlength="36" autocomplete="off" />
+      <button type="submit" id="memoSendBtn">置く</button>
+    </form>
+  </div>
+
+  <!-- Quiet slide-up drawer menu -->
+  <aside id="quietMenu" aria-label="縁側のメニュー" hidden>
+    <div class="menu-head">
+      <strong>海辺の縁側</strong>
+      <button type="button" id="menuCloseBtn" class="subtle-link" aria-label="メニューを閉じる">×</button>
+    </div>
+
+    <div class="menu-section">
+      <div class="menu-label">いまいる3人</div>
+      <div id="trioCards" class="trio-cards"></div>
+    </div>
+
+    <div class="menu-section">
+      <div class="menu-label">時間と季節</div>
+      <div class="menu-row">
+        <button type="button" id="nextPhaseBtn">次の時間帯へ</button>
+        <button type="button" id="nextSeasonBtn">次の季節へ</button>
+        <button type="button" id="pauseBtn">一時停止</button>
+      </div>
+    </div>
+
+    <details class="menu-details" open>
+      <summary>今日のニュース抽出ワード</summary>
+      <div id="topicMeta" class="menu-hint">季節の言葉を使用中</div>
+      <div id="topicChips" class="topic-chips"></div>
+      <div class="menu-row" style="margin-top:8px;">
+        <button type="button" id="refreshTopicsBtn">今すぐ更新</button>
+      </div>
+    </details>
+
+    <details class="menu-details">
+      <summary>AI設定（任意・BYOK）</summary>
+      <p class="menu-hint">Gemini API キーを入れると、台本なしの3人掛け合いへ自動で切り替わります。</p>
+      <label for="aiKeyInput" class="sr-only">Gemini API キー</label>
+      <input type="password" id="aiKeyInput" placeholder="Gemini API キー（ブラウザ保存のみ）" autocomplete="off" />
+      <label for="aiModelSelect" class="sr-only">使用モデル</label>
+      <select id="aiModelSelect">
+        <option value="gemini-4-hydrogen">gemini-4-hydrogen（推奨）</option>
+        <option value="gemini-3.8-flash">gemini-3.8-flash</option>
+        <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite</option>
+      </select>
+    </details>
+
+    <div class="menu-footer">
+      <button type="button" id="newTrioBtn" class="subtle-btn">新しい3人を迎える</button>
+    </div>
+  </aside>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
