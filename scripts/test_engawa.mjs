@@ -1,4 +1,4 @@
-// ENGAWA v0.1 — Pure Core, Dialogue, Topics & Shader Contract Tests
+// ENGAWA v0.2 — Pure Core, Navigation, Night Sleep, Dialogue, Topics & Shader Contract Tests
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import {
   RB_HORIZON, RB_SIZE, EVENT_IDS, RiverbedState, truncDecay,
   generateRandomTrio, EngawaWorld, terrainHeightAt,
+  COTTAGE_Y, SPOTS, spotWorldY, YARD_OBSTACLES, signedDistObstacle,
 } from '../web/js/riverbed.js';
 import { extractTopicsFromRssXml, DARK_NEWS_RE } from '../web/js/topics.js';
 import {
@@ -64,8 +65,9 @@ assert.equal(cleanJoinVoice('なんだか絵になりそう', 'ね。'), 'なん
 assert.equal(cleanJoinVoice('ありがたい', 'な。'), 'ありがたいな。');
 assert.equal(cleanJoinVoice('ありがとう', 'だ。'), 'ありがとう。');
 assert.equal(cleanJoinVoice('波が静かみたい', 'だ。'), '波が静かみたいだ。');
+assert.equal(cleanJoinVoice('ちょっと好きかも', 'かな。'), 'ちょっと好きかも。');
 
-// 5. Autonomous 3-person scene coverage (30+ scenes)
+// 5. Autonomous 3-person scene coverage (including bedtime, wake, sleep mumble)
 const w = new EngawaWorld(2027);
 const triggers = [
   { kind: 'daily_word' },
@@ -75,8 +77,11 @@ const triggers = [
   { kind: 'offering_memo', memo: '流れ星が見えたよ' },
   { kind: 'memory_callback' },
   { kind: 'atmosphere' },
+  { kind: 'goodnight' },
+  { kind: 'morning_wake' },
+  { kind: 'sleep_mumble' },
 ];
-const badGrammar = /undefined|NaN|\.\.\.\.|。。|(?<!みた|くら)いだ。|(?<!みた|くら|な|た|か)いか。|るだ。|ただ。|ねね。|かよ。|だだ。|なな。|よよ。|かか。|ようなの。|そう[なねよさ]。/;
+const badGrammar = /undefined|NaN|\.\.\.\.|。。|(?<!みた|くら)いだ。|(?<!みた|くら|な|た|か)いか。|るだ。|ただ。|ねね。|かよ。|だだ。|なな。|よよ。|かか。|ようなの。|そう[なねよさ]。|かもかな。/;
 const sampleTopics = [
   { word: '星空散歩', tag: 'sky', hint: '今日の風便り' },
   { word: '新茶', tag: 'food', hint: '今日の風便り' },
@@ -92,7 +97,8 @@ for (let s = 0; s < 5; s++) {
     if (tr.kind === 'offering_weather') w.cycleWeather();
     if (tr.kind === 'offering_tea') w.offerTea();
     const sc = composeOfflineScene(w, tr, topic);
-    assert.ok(sc.turns.length >= 2 && sc.turns.length <= 5, `bad turn count on ${tr.kind}`);
+    const minTurns = tr.kind === 'sleep_mumble' ? 1 : 2;
+    assert.ok(sc.turns.length >= minTurns && sc.turns.length <= 5, `bad turn count on ${tr.kind}`);
     for (const turn of sc.turns) {
       assert.equal(badGrammar.test(turn.text), false, `bad grammar: ${turn.text}`);
       assert.equal(FORBIDDEN_RE.test(turn.text), false, `forbidden term in: ${turn.text}`);
@@ -104,9 +110,9 @@ for (let s = 0; s < 5; s++) {
     sceneTotal += 1;
   }
 }
-assert.ok(sceneTotal >= 35);
+assert.ok(sceneTotal >= 50);
 
-// 6. RSS news-word extraction & dark-news filtering
+// 6. RSS news-word extraction, dark-news filtering & v0.2 hygiene
 const fakeXml = `
 <rss><channel>
   <item><title>事故で2人死亡 交通規制続く - 毎日新聞</title></item>
@@ -116,21 +122,118 @@ const fakeXml = `
   <item><title>海辺の商店街で焼きたてパンと新茶の朝市 - 地域便り</title></item>
   <item rdf:about="https://example.com/1"><title>&#x300C;&#x8336;&#x3068;&#x661F;&#x7A7A;&#x300D;&#x304C;&#x4EBA;&#x6C17; &#x300C;&#x4F55;&#x898B;&#x3068;&#x3093;&#x3058;&#x3083;&#xFF01;&#x300D;</title></item>
   <item><title>ミンカブに不正アクセス 個人情報が漏えい - 速報</title></item>
+  <item><title>冬のホテルアフターヌーンティー特集 「舐めてるな」「あんたのせい」 サービス エラー</title></item>
 </channel></rss>`;
-const ext = extractTopicsFromRssXml([fakeXml], '2027-01-01T00:00:00.000Z', 12);
+const ext = extractTopicsFromRssXml([fakeXml], '2027-01-01T00:00:00.000Z', 16);
 assert.ok(ext.items.length >= 4, `expected extracted words, got ${JSON.stringify(ext.items)}`);
 assert.ok(ext.items.some((x) => x.word === '星空散歩'), 'should extract quoted poetic word');
 assert.ok(ext.items.some((x) => x.word === '茶と星空'), 'should decode Hatena hex XML entities');
 assert.ok(ext.items.some((x) => x.word === 'コーヒー'), 'should extract Katakana food word');
-assert.equal(ext.items.some((x) => /何見とんじゃ|不正アクセス|漏えい/.test(x.word)), false, 'should filter chatty quotes and cyber leaks');
+assert.equal(ext.items.some((x) => /何見とんじゃ|不正アクセス|漏えい|ホテルアフターヌ|ーンティー|舐めてるな|あんたのせい|サービス|エラー/.test(x.word)), false, `dirty word leaked: ${JSON.stringify(ext.items)}`);
 for (const it of ext.items) {
   assert.equal(DARK_NEWS_RE.test(it.word), false, `dark word leaked: ${it.word}`);
 }
 
-// 7. GLSL3 Shader compliance & Three.js vendored
+// 7. Exhaustive Zero-Clipping Navigation Test
+const navPairs = [
+  ['engawa_0', 'table_2'],
+  ['engawa_2', 'fire_1'],
+  ['table_0', 'table_2'],
+  ['table_1', 'shore_0'],
+  ['fire_0', 'fire_2'],
+  ['fire_2', 'bench_0'],
+  ['bench_1', 'garden_0'],
+  ['garden_0', 'chime_0'],
+  ['chime_0', 'bed_1'],
+  ['bed_0', 'table_0'],
+  ['bed_2', 'fire_2'],
+  ['shore_1', 'bed_2'],
+];
+for (const [fromKey, toKey] of navPairs) {
+  const nw = new EngawaWorld(2027, { daySeconds: 39600 });
+  const rIdx = toKey.startsWith('bed_') ? Number(toKey.slice(4)) : (fromKey.startsWith('bed_') ? Number(fromKey.slice(4)) : 0);
+  const r = nw.residents[rIdx];
+  const spFrom = SPOTS[fromKey];
+  const spTo = SPOTS[toKey];
+  // Park other residents out of the way in inside/far beds so we test pure prop navigation
+  for (const o of nw.residents) {
+    if (o.idx === rIdx) continue;
+    o.spot = `bed_${o.idx}`; o.targetSpot = `bed_${o.idx}`; o.zone = 'inside';
+    o.x = SPOTS[`bed_${o.idx}`].x; o.z = SPOTS[`bed_${o.idx}`].z; o.y = spotWorldY(SPOTS[`bed_${o.idx}`]);
+    o.waypoints = []; o.dwellSec = 999;
+  }
+  r.spot = fromKey; r.zone = spFrom.zone; r.x = spFrom.x; r.z = spFrom.z; r.y = spotWorldY(spFrom);
+  r.dwellSec = 999;
+  nw.daySeconds = toKey.startsWith('bed_') ? 81000 : 39600;
+  nw._setTargetSpot(r, toKey);
+
+  let arrived = false;
+  for (let step = 0; step < 600; step++) {
+    nw.daySeconds = toKey.startsWith('bed_') ? 81000 : 39600;
+    for (const o of nw.residents) {
+      if (o.idx !== rIdx) o.dwellSec = 999;
+    }
+    nw.step(0.05);
+    if (r.zone === 'yard') {
+      const benchExempt = toKey.startsWith('bench_') || fromKey.startsWith('bench_');
+      for (const ob of YARD_OBSTACLES) {
+        if (benchExempt && ob.exemptArea === 'bench' && Math.hypot(r.x - SPOTS.bench_0.x, r.z - SPOTS.bench_0.z) < 2.2) continue;
+        const hit = signedDistObstacle(r.x, r.z, ob);
+        assert.ok(hit.sd >= -0.02, `clipping ${fromKey}->${toKey} into ${ob.id} at (${r.x.toFixed(2)}, ${r.z.toFixed(2)}), sd=${hit.sd.toFixed(3)}`);
+      }
+    }
+    if (r.x > -6.3 && r.x < -0.9 && r.z < -1.30) {
+      assert.ok(r.y >= COTTAGE_Y + 0.43, `sunk below veranda deck ${fromKey}->${toKey} at (${r.x.toFixed(2)}, ${r.z.toFixed(2)}), y=${r.y.toFixed(3)}`);
+    }
+    if (Math.hypot(r.x - spTo.x, r.z - spTo.z) <= 0.12) {
+      arrived = true;
+      break;
+    }
+  }
+  assert.ok(arrived, `did not arrive ${fromKey} -> ${toKey}, ended at (${r.x.toFixed(2)}, ${r.z.toFixed(2)}) zone=${r.zone} wps=${JSON.stringify(r.waypoints)}`);
+}
+
+// 8. Nighttime Sleep & Morning Wake Lifecycle Test
+const sw = new EngawaWorld(2027, { daySeconds: 81000 }); // 22:30 夜
+for (let step = 0; step < 500; step++) sw.step(0.05); // 25s
+assert.equal(sw.isAllAsleep(), true, 'all 3 residents must be asleep at 22:30');
+assert.equal(sw.isFireLit(), false, 'campfire must go out once all 3 sleep');
+for (let i = 0; i < 3; i++) {
+  assert.equal(sw.residents[i].spot, `bed_${i}`);
+  assert.equal(sw.residents[i].pose, 'sleep');
+}
+// Offerings during sleep must NOT wake residents
+const teaRes = sw.offerTea();
+assert.equal(teaRes.sleeping, true);
+assert.equal(sw.isAllAsleep(), true, 'offering tea must not wake sleeping residents');
+sw.placeMemo('おはよう');
+assert.equal(sw.isAllAsleep(), true, 'placing memo must not wake sleeping residents');
+assert.equal(sw.memoText, 'おはよう');
+
+// Advance to morning -> all 3 wake up and walk out to engawa cleanly
+const nextPh = sw.advanceTimeOfDay();
+assert.equal(nextPh.key, 'morning');
+assert.equal(sw.isAllAsleep(), false, 'residents must wake up in the morning');
+for (let step = 0; step < 500; step++) {
+  sw.step(0.05);
+  for (const r of sw.residents) {
+    if (r.zone === 'yard') {
+      for (const ob of YARD_OBSTACLES) {
+        const hit = signedDistObstacle(r.x, r.z, ob);
+        assert.ok(hit.sd >= -0.02, `morning wake clip into ${ob.id}: sd=${hit.sd}`);
+      }
+    }
+  }
+}
+for (let i = 0; i < 3; i++) {
+  assert.equal(sw.residents[i].asleep, false);
+  assert.ok(sw.residents[i].zone === 'engawa' || sw.residents[i].zone === 'yard', `expected awake outside, got ${sw.residents[i].zone}`);
+}
+
+// 9. GLSL3 Shader compliance & Three.js vendored
 const rSrc = fs.readFileSync(path.join(ROOT, 'web/js/renderer3d.js'), 'utf8');
 assert.equal(rSrc.includes('#version 300 es'), false, 'must omit #version 300 es for Three.js ShaderMaterial');
 assert.equal((rSrc.match(/precision highp float;/g) || []).length, 4, 'must declare precision in all 4 GLSL3 shaders');
 assert.ok(fs.existsSync(path.join(ROOT, 'web/vendor/three.module.min.js')), 'Three.js must be vendored');
 
-console.log(`ENGAWA v0.1 contract tests PASSED: Riverbed deterministic, 20 trios diverse, ${sceneTotal} scenes grammar/child-safe, RSS extractor filtered ${ext.items.length} words, GLSL3 OK.`);
+console.log(`ENGAWA v0.2 contract tests PASSED: Riverbed deterministic, 20 trios diverse, ${sceneTotal} scenes grammar/child-safe, RSS hygiene OK (${ext.items.length} words), ${navPairs.length} nav routes 0-clipping, sleep/wake lifecycle OK, GLSL3 OK.`);

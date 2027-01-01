@@ -97,7 +97,7 @@ export function tailForProfile(profile, seed = 0) {
 export function cleanJoinVoice(body, tail) {
   const b = String(body || '').trim().replace(/[。、！？」]+$/g, '');
   if (!b) return tail;
-  if (/[よねなさかぞわだの]$/.test(b) || /(もん|よう|くれ|ろ|なきゃ|ないと|ありがとう|いい|ない)$/.test(b)) {
+  if (/[よねなさかぞわだの]$/.test(b) || /(もん|よう|くれ|ろ|なきゃ|ないと|ありがとう|いい|ない|かも)$/.test(b)) {
     return `${b}。`;
   }
   if (/(そう|みたい)$/.test(b)) {
@@ -252,8 +252,27 @@ export function composeOfflineScene(world, trigger = { kind: 'atmosphere' }, top
     world.memoRead = true;
     turns.push({ speakerIdx: iA, text: polishLine(rA, `あ、机に小さなメモがある。「${memo}」だって`, seed, false), poseHint: 'sit', emotion: 'curious' });
     turns.push({ speakerIdx: iB, text: polishLine(rB, pick([`「${memo}」かあ。誰の落書きだろう`, `なんだか気になる一言。${memo}、ね`], seed + 1), seed + 1, false), poseHint: 'sit', emotion: 'warm' });
-    turns.push({ speakerIdx: iC, text: polishLine(rC, pick(['……ちょっと好きかも、その言葉', '潮風と一緒に覚えとく'], seed + 2), seed + 2, rC.archetypeKey !== 'quiet'), poseHint: 'lookup', emotion: 'smile' });
+    turns.push({ speakerIdx: iC, text: polishLine(rC, pick(['……ちょっと好きかも、その言葉', '潮風と一緒に覚えとく'], seed + 2), seed + 2, false), poseHint: 'lookup', emotion: 'smile' });
     turns.push({ speakerIdx: iA, text: polishLine(rA, 'お返事じゃなくて、ここで少し話しておこう', seed + 3, true), poseHint: 'sit', emotion: 'warm' });
+  } else if (trigger.kind === 'goodnight') {
+    topicLabel = 'おやすみ';
+    eventId = EVENT_IDS.quiet_silence;
+    turns.push({ speakerIdx: iA, text: polishLine(rA, 'そろそろ遅いし、布団を敷こうか', seed, false), poseHint: 'idle', emotion: 'calm' });
+    turns.push({ speakerIdx: iB, text: polishLine(rB, '波の音が子守唄みたいだね', seed + 1, false), poseHint: 'idle', emotion: 'warm' });
+    turns.push({ speakerIdx: iC, text: polishLine(rC, '……おやすみ。また明日', seed + 2, false), poseHint: 'idle', emotion: 'calm' });
+  } else if (trigger.kind === 'morning_wake') {
+    topicLabel = 'おはよう';
+    eventId = EVENT_IDS.morning_sun;
+    turns.push({ speakerIdx: iA, text: polishLine(rA, 'おはよう。よく眠れたかな', seed, false), poseHint: 'idle', emotion: 'warm' });
+    turns.push({ speakerIdx: iB, text: polishLine(rB, '朝の潮風が気持ちいいね', seed + 1, false), poseHint: 'lookup', emotion: 'smile' });
+    turns.push({ speakerIdx: iC, text: polishLine(rC, '……ん、今日もいい日になりそう', seed + 2, rC.archetypeKey !== 'quiet'), poseHint: 'idle', emotion: 'calm' });
+  } else if (trigger.kind === 'sleep_mumble') {
+    topicLabel = trigger.hint || '寝言';
+    eventId = EVENT_IDS.quiet_silence;
+    const line = trigger.hint === '風鈴'
+      ? '……ん……風鈴……かな……'
+      : pick(['……すぅ……', '……ん……波のおと……', '……ふぁ……あったかい……'], seed);
+    turns.push({ speakerIdx: iA, text: sanitizeJargon(applyChildSafe(line, rA.age)), poseHint: 'sleep', emotion: 'calm' });
   } else if (trigger.kind === 'memory_callback' && world.memories.length > 0) {
     const mem = world.memories[Math.floor(world.rng() * Math.min(4, world.memories.length))];
     topicLabel = mem.label;
@@ -321,6 +340,9 @@ export class EngawaConversationDirector {
       world.pendingTrigger = null;
       return tr;
     }
+    if (world.isAllAsleep()) {
+      return { kind: 'sleep_mumble' };
+    }
     if (world.memoText && !world.memoRead && world.memoTimer > 4) {
       return { kind: 'offering_memo', memo: world.memoText };
     }
@@ -345,8 +367,9 @@ export class EngawaConversationDirector {
     const topicObj = tr.topic || null;
     let scene = null;
 
-    // Upgrade to live Gemini BYOK scene generation when API key is configured on http/https
-    const canOnline = aiConfig && aiConfig.apiKey && typeof window !== 'undefined' && /^https?:$/.test(window.location.protocol);
+    // Skip Gemini BYOK while everyone is asleep or during brief sleep murmurs
+    const quietTrigger = tr.kind === 'sleep_mumble' || world.isAllAsleep();
+    const canOnline = !quietTrigger && aiConfig && aiConfig.apiKey && typeof window !== 'undefined' && /^https?:$/.test(window.location.protocol);
     if (canOnline) {
       this.fetching = true;
       try {
@@ -418,14 +441,16 @@ export class EngawaConversationDirector {
 
     // Record shared Riverbed interaction across the 3 residents
     world.recordCollectiveEvent(scene.eventId, 1);
-    const speakers = new Set(scene.turns.map((t) => t.speakerIdx));
-    for (const r of world.residents) {
-      if (!speakers.has(r.idx)) r.riverbed.recordEvent(world.epoch, EVENT_IDS.left_out_briefly, 1);
-      else r.riverbed.recordEvent(world.epoch, EVENT_IDS.chimed_in, 1);
+    if (!quietTrigger) {
+      const speakers = new Set(scene.turns.map((t) => t.speakerIdx));
+      for (const r of world.residents) {
+        if (!speakers.has(r.idx)) r.riverbed.recordEvent(world.epoch, EVENT_IDS.left_out_briefly, 1);
+        else r.riverbed.recordEvent(world.epoch, EVENT_IDS.chimed_in, 1);
+      }
+      const spArr = Array.from(speakers);
+      if (spArr.length >= 2) world.shiftAffinity(spArr[0], spArr[1], 0.03);
+      if (spArr.length >= 3) world.shiftAffinity(spArr[1], spArr[2], 0.03);
     }
-    const spArr = Array.from(speakers);
-    if (spArr.length >= 2) world.shiftAffinity(spArr[0], spArr[1], 0.03);
-    if (spArr.length >= 3) world.shiftAffinity(spArr[1], spArr[2], 0.03);
   }
 
   step(dtSec, world, aiConfig, paused = false) {
@@ -435,8 +460,8 @@ export class EngawaConversationDirector {
       if (this.turnTimer <= 0) {
         const turn = this.queue.shift();
         const r = world.residents[turn.speakerIdx] || world.residents[0];
-        world.activeSpeakerIdx = r.idx;
-        if (turn.poseHint === 'lookup' || turn.poseHint === 'sip') {
+        world.activeSpeakerIdx = r.asleep ? -1 : r.idx;
+        if (!r.asleep && (turn.poseHint === 'lookup' || turn.poseHint === 'sip')) {
           r.pose = turn.poseHint;
           r.poseTimer = 4.2;
         }
@@ -453,9 +478,23 @@ export class EngawaConversationDirector {
         this.onTurn(entry, turn);
         this.turnTimer = Math.max(4.1, Math.min(5.6, 2.8 + turn.text.length * 0.095));
         if (this.queue.length === 0) {
-          this.pauseTimer = 7.5 + world.rng() * 5.0;
+          this.pauseTimer = world.isAllAsleep() ? (38 + world.rng() * 20) : (7.5 + world.rng() * 5.0);
           this.onSceneComplete(entry);
         }
+      }
+      return;
+    }
+
+    if (world.isAllAsleep()) {
+      if (world.pendingTrigger && world.pendingTrigger.kind === 'sleep_mumble') {
+        this._startNextScene(world, aiConfig);
+        return;
+      }
+      this.pauseTimer -= dtSec;
+      if (this.pauseTimer <= 0) {
+        world.activeSpeakerIdx = -1;
+        this.pauseTimer = 38 + world.rng() * 20;
+        this._startNextScene(world, aiConfig);
       }
       return;
     }

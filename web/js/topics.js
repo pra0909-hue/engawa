@@ -67,12 +67,17 @@ const STOPWORDS = new Set([
   '日本', '全国', '東京', '大阪', '今日', '今年', '来年', '去年', '昨日', '明日',
   '発表', '開始', '開催', '公開', '紹介', '特集', '情報', '話題', '最新', '注目',
   'ニュース', '天気', '予想', '予定', '時間', '場所', '方法', '理由', '意味',
-  '写真', '動画', '記事', '番組', '放送', '予定', '一覧', '案内', '結果', '可能',
-  '必要', '自分', '世界', '時間', '今回', '現在', '過去', '未来', '午前', '午後',
+  '写真', '動画', '記事', '番組', '放送', '一覧', '案内', '結果', '可能',
+  '必要', '自分', '世界', '今回', '現在', '過去', '未来', '午前', '午後',
   '元日', '元旦', '年度', '初体', '体験', '驚愕', '衝撃', '速報', '解説', '独自',
   '特別', '記念', '完全', '徹底', '無料', '公式', '限定', '新規', '企画', '配信',
   'ドッキリ', 'バトル', 'スペシャル', 'リクエスト', 'スケジュール', 'レポート',
   'オンライン', 'キャンペーン', 'シリーズ', 'ランキング', 'チャンネル', 'コメント',
+  '好き', '嫌い', 'サービス', 'エラー', 'リスト', 'データ', 'ユーザー', 'アプリ',
+  'サイト', 'ページ', 'ボタン', 'リンク', 'ホテルアフターヌ', '人々', '問題',
+  '対策', '確認', '対応', '利用', '提供', '実施', '変更', '追加', '削除', '更新',
+  '設定', '機能', '状態', '内容', '状況', '影響', '効果', '価値', '意見', '感想',
+  '評判', '人気',
 ]);
 
 const TITLE_SUFFIX_RE = /(?:氏|さん|君|殿|長|士|員|者|社|庁|省|党|軍|隊|署|閣|府|県|市|区|町|村)$/;
@@ -143,21 +148,24 @@ export function extractTopicsFromRssXml(xmlList, nowIso = new Date().toISOString
       title = title.replace(/【[^】]*】/g, ' ').replace(/\[[^\]]*\]/g, ' ').trim();
       if (!title || DARK_NEWS_RE.test(title)) continue;
 
-      // 1. Quoted poetic phrases inside 「…」 / 『…』 (skip conversational chatter)
+      // 1. Quoted poetic phrases inside 「…」 / 『…』 (skip conversational/snark chatter)
       const qRe = /[「『]([^」』]{2,8})[」』]/g;
       let qm;
       while ((qm = qRe.exec(title)) !== null) {
         const phrase = qm[1].trim();
         if (/[！？!?…、。wｗ\s]/.test(phrase)) continue;
-        if (/(?:だよ|だろ|って|ない|する|した|ます|です|から|ので|けど|やん|かな|よね|すべき|すぎる)$/.test(phrase)) continue;
+        if (/あんた|お前|テメェ|舐め/.test(phrase)) continue;
+        if (/(?:だよ|だろ|って|ない|する|した|ます|です|から|ので|けど|やん|かな|よね|すべき|すぎる|てるな|せい|じゃ|じゃん|しろ|やめろ|おかしい)$/.test(phrase)) continue;
         pushCandidate(phrase, title, 3);
       }
 
-      // 2. Meaningful Katakana words (3..8 chars)
-      const kataRe = /[\u30A1-\u30FC]{3,8}/g;
+      // 2. Meaningful whole Katakana words (reject truncated fragments of longer words)
+      const kataRe = /[\u30A1-\u30FC]+/g;
       let km;
       while ((km = kataRe.exec(title)) !== null) {
-        pushCandidate(km[0], title, 2);
+        const token = km[0];
+        if (token.length < 3 || token.length > 8) continue;
+        pushCandidate(token, title, 2);
       }
 
       // 3. Kanji compounds (2..6 chars)

@@ -331,24 +331,158 @@ export function terrainHeightAt(x, z) {
   return raw * (1 - padFlat * 0.72) + yardTarget * (padFlat * 0.72);
 }
 
-// Named diorama anchor spots (x, z, seated, faceYaw)
+// Shared exact prop elevation anchors (source of truth for renderer3d.js & SPOTS)
+export const COTTAGE_POS = { x: -3.6, z: -3.5 };
+export const COTTAGE_Y = terrainHeightAt(-3.6, -2.8);
+export const TABLE_POS = { x: 0.2, z: 1.1 };
+export const TABLE_Y = terrainHeightAt(0.2, 1.1);
+export const FIRE_POS = { x: 4.4, z: 1.6 };
+export const BENCH_POS = { x: -3.35, z: 4.25, rotY: 0.24 };
+export const BENCH_Y = terrainHeightAt(-3.35, 4.25);
+
+// Named diorama anchor spots with exact prop-top grounding and zone tags
 export const SPOTS = {
-  engawa_0: { x: -4.85, z: -2.05, yOff: 0.44, seated: true, faceYaw: 0.24, area: 'engawa' },
-  engawa_1: { x: -3.55, z: -2.05, yOff: 0.44, seated: true, faceYaw: 0.08, area: 'engawa' },
-  engawa_2: { x: -2.25, z: -2.05, yOff: 0.44, seated: true, faceYaw: -0.18, area: 'engawa' },
-  table_0:  { x: -1.10, z: 1.15,  yOff: 0.02, seated: true, faceYaw: 1.48, area: 'table' },
-  table_1:  { x: 0.20,  z: -0.15, yOff: 0.02, seated: true, faceYaw: 0.0,  area: 'table' },
-  table_2:  { x: 1.50,  z: 1.15,  yOff: 0.02, seated: true, faceYaw: -1.48, area: 'table' },
-  fire_0:   { x: 3.10,  z: 1.95,  yOff: 0.0,  seated: true, faceYaw: 1.25, area: 'fire' },
-  fire_1:   { x: 4.35,  z: 0.30,  yOff: 0.0,  seated: true, faceYaw: 0.05, area: 'fire' },
-  fire_2:   { x: 5.55,  z: 1.85,  yOff: 0.0,  seated: true, faceYaw: -1.35, area: 'fire' },
-  bench_0:  { x: -3.85, z: 4.15,  yOff: 0.14, seated: true, faceYaw: 0.45, area: 'bench' },
-  bench_1:  { x: -2.85, z: 4.25,  yOff: 0.14, seated: true, faceYaw: 0.25, area: 'bench' },
-  shore_0:  { x: 0.80,  z: 5.65,  yOff: 0.0,  seated: false, faceYaw: 0.10, area: 'shore' },
-  shore_1:  { x: 2.35,  z: 5.35,  yOff: 0.0,  seated: false, faceYaw: -0.35, area: 'shore' },
-  garden_0: { x: 3.45,  z: -1.85, yOff: 0.0,  seated: false, faceYaw: -0.55, area: 'garden' },
-  chime_0:  { x: -1.45, z: -1.55, yOff: 0.0,  seated: false, faceYaw: -0.75, area: 'engawa' },
+  engawa_0: { x: -4.85,  z: -1.56, yAbs: COTTAGE_Y + 0.445, seated: true,  faceYaw: 0.24,  zone: 'engawa', area: 'engawa' },
+  engawa_1: { x: -3.60,  z: -1.56, yAbs: COTTAGE_Y + 0.445, seated: true,  faceYaw: 0.08,  zone: 'engawa', area: 'engawa' },
+  engawa_2: { x: -2.35,  z: -1.56, yAbs: COTTAGE_Y + 0.445, seated: true,  faceYaw: -0.18, zone: 'engawa', area: 'engawa' },
+  bed_0:    { x: -4.78,  z: -4.38, yAbs: COTTAGE_Y + 0.53,  seated: false, sleeping: true, faceYaw: 0.0, zone: 'inside', area: 'bed' },
+  bed_1:    { x: -3.60,  z: -4.38, yAbs: COTTAGE_Y + 0.53,  seated: false, sleeping: true, faceYaw: 0.0, zone: 'inside', area: 'bed' },
+  bed_2:    { x: -2.42,  z: -4.38, yAbs: COTTAGE_Y + 0.53,  seated: false, sleeping: true, faceYaw: 0.0, zone: 'inside', area: 'bed' },
+  table_0:  { x: -1.22,  z: 1.22,  yAbs: TABLE_Y + 0.225,   seated: true,  faceYaw: 1.48,  zone: 'yard',   area: 'table' },
+  table_1:  { x: 0.20,   z: -0.32, yAbs: TABLE_Y + 0.225,   seated: true,  faceYaw: 0.0,   zone: 'yard',   area: 'table' },
+  table_2:  { x: 1.62,   z: 1.22,  yAbs: TABLE_Y + 0.225,   seated: true,  faceYaw: -1.48, zone: 'yard',   area: 'table' },
+  fire_0:   { x: 2.95,   z: 2.05,  yOff: 0.0,               seated: true,  faceYaw: 1.25,  zone: 'yard',   area: 'fire' },
+  fire_1:   { x: 4.40,   z: 0.05,  yOff: 0.0,               seated: true,  faceYaw: 0.05,  zone: 'yard',   area: 'fire' },
+  fire_2:   { x: 5.85,   z: 2.05,  yOff: 0.0,               seated: true,  faceYaw: -1.35, zone: 'yard',   area: 'fire' },
+  bench_0:  { x: -3.855, z: 4.374, yAbs: BENCH_Y + 0.365,   seated: true,  faceYaw: 0.45,  zone: 'yard',   area: 'bench' },
+  bench_1:  { x: -2.845, z: 4.126, yAbs: BENCH_Y + 0.365,   seated: true,  faceYaw: 0.25,  zone: 'yard',   area: 'bench' },
+  shore_0:  { x: 0.80,   z: 5.65,  yOff: 0.0,               seated: false, faceYaw: 0.10,  zone: 'yard',   area: 'shore' },
+  shore_1:  { x: 2.35,   z: 5.35,  yOff: 0.0,               seated: false, faceYaw: -0.35, zone: 'yard',   area: 'shore' },
+  garden_0: { x: 2.65,   z: -2.35, yOff: 0.0,               seated: false, faceYaw: -0.55, zone: 'yard',   area: 'garden' },
+  chime_0:  { x: -1.55,  z: -0.45, yOff: 0.0,               seated: false, faceYaw: -0.75, zone: 'yard',   area: 'chime' },
 };
+
+export function spotWorldY(sp) {
+  return typeof sp.yAbs === 'number' ? sp.yAbs : terrainHeightAt(sp.x, sp.z) + (sp.yOff || 0);
+}
+
+// Solid yard obstacles (kept in exact sync with renderer3d.js)
+export const YARD_OBSTACLES = [
+  { kind: 'box', id: 'cottage', minX: -6.75, maxX: -0.45, minZ: -6.30, maxZ: -0.95 },
+  { kind: 'circle', id: 'lantern', x: -6.50, z: -1.00, r: 0.65 },
+  { kind: 'circle', id: 'tea_table', x: 0.20, z: 1.10, r: 1.12 },
+  { kind: 'circle', id: 'campfire', x: 4.40, z: 1.60, r: 1.02 },
+  { kind: 'obox', id: 'bench', cx: -3.35, cz: 4.25, halfW: 1.24, halfD: 0.52, angle: 0.24, exemptArea: 'bench' },
+  // Near-yard fruit trees
+  { kind: 'circle', id: 'fruit_0', x: 2.6, z: -5.2, r: 0.80 },
+  { kind: 'circle', id: 'fruit_1', x: 6.2, z: -1.8, r: 0.80 },
+  { kind: 'circle', id: 'fruit_2', x: -8.4, z: 1.8, r: 0.80 },
+  // Near-yard shrubs
+  { kind: 'circle', id: 'shrub_0', x: 4.4, z: -3.5, r: 0.68 },
+  { kind: 'circle', id: 'shrub_1', x: 5.6, z: -2.7, r: 0.68 },
+  { kind: 'circle', id: 'shrub_2', x: 3.0, z: -4.4, r: 0.68 },
+  { kind: 'circle', id: 'shrub_3', x: 6.5, z: -0.8, r: 0.68 },
+  { kind: 'circle', id: 'shrub_4', x: -7.3, z: -0.4, r: 0.68 },
+  { kind: 'circle', id: 'shrub_5', x: -7.0, z: -2.8, r: 0.68 },
+  { kind: 'circle', id: 'shrub_6', x: -0.2, z: -5.6, r: 0.68 },
+  { kind: 'circle', id: 'shrub_7', x: 1.6, z: -5.3, r: 0.68 },
+  { kind: 'circle', id: 'shrub_8', x: -5.5, z: 3.6, r: 0.68 },
+  { kind: 'circle', id: 'shrub_9', x: 6.6, z: 2.9, r: 0.68 },
+];
+
+export function signedDistObstacle(x, z, ob) {
+  if (ob.kind === 'circle') {
+    const dx = x - ob.x;
+    const dz = z - ob.z;
+    const d = Math.hypot(dx, dz);
+    if (d < 1e-6) return { sd: -ob.r, nx: 0, nz: 1 };
+    return { sd: d - ob.r, nx: dx / d, nz: dz / d };
+  }
+  if (ob.kind === 'box') {
+    const cx = Math.max(ob.minX, Math.min(ob.maxX, x));
+    const cz = Math.max(ob.minZ, Math.min(ob.maxZ, z));
+    const dx = x - cx;
+    const dz = z - cz;
+    const outD = Math.hypot(dx, dz);
+    if (outD > 1e-6) {
+      return { sd: outD, nx: dx / outD, nz: dz / outD };
+    }
+    const dLeft = x - ob.minX;
+    const dRight = ob.maxX - x;
+    const dMinZ = z - ob.minZ;
+    const dMaxZ = ob.maxZ - z;
+    const m = Math.min(dLeft, dRight, dMinZ, dMaxZ);
+    if (m === dMaxZ) return { sd: -dMaxZ, nx: 0, nz: 1 };
+    if (m === dMinZ) return { sd: -dMinZ, nx: 0, nz: -1 };
+    if (m === dLeft) return { sd: -dLeft, nx: -1, nz: 0 };
+    return { sd: -dRight, nx: 1, nz: 0 };
+  }
+  // Oriented box rotated by ob.angle around Y (matching Three.js rotation.y)
+  const cos = Math.cos(ob.angle || 0);
+  const sin = Math.sin(ob.angle || 0);
+  const dx = x - ob.cx;
+  const dz = z - ob.cz;
+  const lx = dx * cos - dz * sin;
+  const lz = dx * sin + dz * cos;
+  const qx = Math.max(-ob.halfW, Math.min(ob.halfW, lx));
+  const qz = Math.max(-ob.halfD, Math.min(ob.halfD, lz));
+  const ox = lx - qx;
+  const oz = lz - qz;
+  const outD = Math.hypot(ox, oz);
+  let lnx = 0, lnz = 1, sd = 0;
+  if (outD > 1e-6) {
+    sd = outD;
+    lnx = ox / outD;
+    lnz = oz / outD;
+  } else {
+    const dL = lx + ob.halfW;
+    const dR = ob.halfW - lx;
+    const dB = lz + ob.halfD;
+    const dF = ob.halfD - lz;
+    const m = Math.min(dL, dR, dB, dF);
+    if (m === dF) { sd = -dF; lnx = 0; lnz = 1; }
+    else if (m === dB) { sd = -dB; lnx = 0; lnz = -1; }
+    else if (m === dL) { sd = -dL; lnx = -1; lnz = 0; }
+    else { sd = -dR; lnx = 1; lnz = 0; }
+  }
+  return {
+    sd,
+    nx: lnx * cos + lnz * sin,
+    nz: -lnx * sin + lnz * cos,
+  };
+}
+
+export function resolveYardObstacles(x, z, exemptAreas = null) {
+  let px = x;
+  let pz = z;
+  for (let iter = 0; iter < 3; iter++) {
+    for (const ob of YARD_OBSTACLES) {
+      if (exemptAreas && ob.exemptArea && exemptAreas.has(ob.exemptArea)) continue;
+      const hit = signedDistObstacle(px, pz, ob);
+      if (hit.sd < 0.005) {
+        const push = 0.005 - hit.sd;
+        px += hit.nx * push;
+        pz += hit.nz * push;
+      }
+    }
+  }
+  return { x: px, z: pz };
+}
+
+// Structured corridor waypoints guaranteeing residents walk through doorway & stepping stone
+const WP_STEP_OUT = { x: -3.55, z: -0.55, zone: 'yard' };
+const WP_VERANDA  = { x: -3.60, z: -1.62, zone: 'engawa' };
+const WP_DOOR     = { x: -3.60, z: -2.78, zone: 'inside' };
+const WP_BENCH_0  = { x: -3.72, z: 3.45,  zone: 'yard' };
+const WP_BENCH_1  = { x: -2.72, z: 3.25,  zone: 'yard' };
+
+export function shouldResidentSleep(r, daySeconds) {
+  const hr = (((Number(daySeconds) || 0) / 3600) % 24 + 24) % 24;
+  const br = r && r.ageBracket ? r.ageBracket : 'adult';
+  const bedHr = br === 'child' ? 20.85 : br === 'elder' ? 21.0 : 21.25;
+  const wakeHr = br === 'elder' ? 5.45 : br === 'child' ? 5.90 : 5.65;
+  return hr >= bedHr || hr < wakeHr;
+}
 
 export function generateRandomTrio(seed = 2027) {
   const rng = mulberry32(seed >>> 0);
@@ -384,7 +518,7 @@ export function generateRandomTrio(seed = 2027) {
     const name = sex === 0 ? fNames[fi++] : mNames[mi++];
     const startSpot = [`engawa_0`, `table_1`, `engawa_2`][i];
     const sp = SPOTS[startSpot];
-    const baseY = terrainHeightAt(sp.x, sp.z) + sp.yOff;
+    const baseY = spotWorldY(sp);
     return {
       idx: i,
       id: (seed % 1000) * 10 + i + 1,
@@ -401,11 +535,14 @@ export function generateRandomTrio(seed = 2027) {
       hairStyle: hairPool[i],
       spot: startSpot,
       targetSpot: startSpot,
+      zone: sp.zone,
+      waypoints: [],
+      asleep: false,
       x: sp.x,
       z: sp.z,
       y: baseY,
       dirX: i === 2 ? -1 : 1,
-      pose: sp.seated ? 'sit' : 'idle', // 'idle' | 'walk' | 'sit' | 'sip' | 'lookup'
+      pose: sp.seated ? 'sit' : 'idle', // 'idle' | 'walk' | 'sit' | 'sip' | 'lookup' | 'sleep'
       poseTimer: 0,
       walkPhase: rng() * 6.28,
       dwellSec: 12 + rng() * 14,
@@ -444,6 +581,8 @@ export class EngawaWorld {
     this.pendingTrigger = null;
     this.activeSpeakerIdx = -1;
     this.elapsedSec = 0;
+    this._goodnightSentToday = false;
+    this._morningWakeSentToday = false;
 
     // Seed gentle opening Riverbed history so the trio already feels slightly lived-in
     for (const r of this.residents) {
@@ -454,6 +593,14 @@ export class EngawaWorld {
 
   getTimePhase() {
     return describeTimePhase(this.daySeconds);
+  }
+
+  isAllAsleep() {
+    return this.residents.every((r) => Boolean(r.asleep));
+  }
+
+  isAnyAsleep() {
+    return this.residents.some((r) => Boolean(r.asleep));
   }
 
   getPairIndex(a, b) {
@@ -482,15 +629,61 @@ export class EngawaWorld {
   }
 
   isFireLit() {
+    if (this.isAllAsleep()) return false;
     const ph = this.getTimePhase();
     return ph.night > 0.25 || ph.twilight > 0.35 || this.season === 4 || this.weather === 2;
+  }
+
+  _buildRoute(r, targetSpotKey) {
+    const tsp = SPOTS[targetSpotKey] || SPOTS[`engawa_${r.idx}`];
+    const fromZone = r.zone || (SPOTS[r.spot] ? SPOTS[r.spot].zone : 'yard');
+    const toZone = tsp.zone || 'yard';
+    const wps = [];
+
+    // Leave bench seat cleanly via the yard front approach
+    if (r.spot && r.spot.startsWith('bench_') && tsp.area !== 'bench' && Math.hypot(r.x - BENCH_POS.x, r.z - BENCH_POS.z) < 1.65) {
+      const bp = r.spot === 'bench_0' ? WP_BENCH_0 : WP_BENCH_1;
+      wps.push({ x: bp.x, z: bp.z, zone: 'yard', exemptBench: true });
+    }
+
+    // Structured doorway & veranda stepping-stone corridor across zones
+    if (fromZone !== toZone) {
+      if (fromZone === 'inside' && toZone === 'yard') {
+        wps.push({ ...WP_DOOR }, { ...WP_VERANDA }, { ...WP_STEP_OUT });
+      } else if (fromZone === 'inside' && toZone === 'engawa') {
+        wps.push({ ...WP_DOOR });
+      } else if (fromZone === 'engawa' && toZone === 'yard') {
+        wps.push({ ...WP_VERANDA }, { ...WP_STEP_OUT });
+      } else if (fromZone === 'engawa' && toZone === 'inside') {
+        wps.push({ ...WP_VERANDA }, { ...WP_DOOR });
+      } else if (fromZone === 'yard' && toZone === 'engawa') {
+        wps.push({ ...WP_STEP_OUT }, { ...WP_VERANDA });
+      } else if (fromZone === 'yard' && toZone === 'inside') {
+        wps.push({ ...WP_STEP_OUT }, { ...WP_VERANDA }, { ...WP_DOOR });
+      }
+    }
+
+    // Approach bench seats from the yard front so residents never clip the backrest
+    if (tsp.area === 'bench' && !(r.spot === targetSpotKey && Math.hypot(r.x - tsp.x, r.z - tsp.z) < 0.25)) {
+      const bp = targetSpotKey === 'bench_0' ? WP_BENCH_0 : WP_BENCH_1;
+      wps.push({ x: bp.x, z: bp.z, zone: 'yard' });
+    }
+
+    wps.push({ x: tsp.x, z: tsp.z, zone: toZone, isFinal: true, exemptBench: tsp.area === 'bench' });
+    return wps;
+  }
+
+  _setTargetSpot(r, targetSpotKey) {
+    const key = SPOTS[targetSpotKey] ? targetSpotKey : `engawa_${r.idx}`;
+    r.targetSpot = key;
+    r.waypoints = this._buildRoute(r, key);
   }
 
   assignGathering(groupPrefix, poseOnArrive = 'sit', dwellSec = 24) {
     const taken = [0, 1, 2].map((i) => `${groupPrefix}_${i}`);
     for (let i = 0; i < 3; i++) {
       const r = this.residents[i];
-      r.targetSpot = taken[i];
+      this._setTargetSpot(r, taken[i]);
       r.dwellSec = dwellSec + this.rng() * 8;
       if (poseOnArrive === 'sip') r.poseTimer = 5.0;
     }
@@ -498,31 +691,42 @@ export class EngawaWorld {
 
   // Soft offerings from the quiet observer
   offerTea() {
-    this.teaTimer = 78;
+    this.teaTimer = this.isAllAsleep() ? 95 : 78;
     this.teaCups = 3;
     this.recordCollectiveEvent(EVENT_IDS.tea_shared, 1);
     this.shiftAffinity(0, 1, 0.08);
     this.shiftAffinity(1, 2, 0.08);
     this.shiftAffinity(0, 2, 0.08);
+    this.pushMemory('tea', '温かいお茶を囲んだ');
+    if (this.isAllAsleep()) {
+      return { sleeping: true };
+    }
     this.assignGathering('table', 'sip', 34);
     for (const r of this.residents) {
       r.warmth = Math.min(1, r.warmth + 0.16);
       r.gutTone = Math.min(1, r.gutTone + 0.22);
     }
-    this.pushMemory('tea', '温かいお茶を囲んだ');
     this.pendingTrigger = { kind: 'offering_tea', label: 'お茶' };
+    return { sleeping: false };
   }
 
   ringWindChime() {
     this.chimeRingTimer = 8.5;
     this.recordCollectiveEvent(EVENT_IDS.wind_chime, 1);
     for (const r of this.residents) {
-      r.pose = 'lookup';
-      r.poseTimer = 3.2;
+      if (!r.asleep) {
+        r.pose = 'lookup';
+        r.poseTimer = 3.2;
+      }
       r.gutTone = Math.min(1, r.gutTone + 0.12);
     }
     this.pushMemory('chime', '軒先の風鈴が澄んで鳴った');
+    if (this.isAllAsleep()) {
+      this.pendingTrigger = { kind: 'sleep_mumble', hint: '風鈴' };
+      return { sleeping: true };
+    }
     this.pendingTrigger = { kind: 'offering_chime', label: '風鈴' };
+    return { sleeping: false };
   }
 
   cycleWeather(nextWeather = null) {
@@ -530,21 +734,26 @@ export class EngawaWorld {
       ? ((nextWeather % 4) + 4) % 4
       : (this.weather + 1) % 4;
     this.weatherAutoSec = 150 + this.rng() * 90;
+    const allAsleep = this.isAllAsleep();
     if (this.weather === 2) {
       this.recordCollectiveEvent(EVENT_IDS.rain_shelter, 1);
-      this.assignGathering('engawa', 'sit', 38);
+      if (!allAsleep) this.assignGathering('engawa', 'sit', 38);
       this.pushMemory('weather', '通り雨を縁側でやり過ごした');
     } else if (this.weather === 3) {
-      this.daySeconds = Math.max(this.daySeconds, 60000); // golden dusk calm
+      if (!allAsleep) {
+        this.daySeconds = Math.max(this.daySeconds, 60000); // golden dusk calm
+        this.assignGathering('bench', 'sit', 28);
+        this._setTargetSpot(this.residents[2], 'shore_0');
+      }
       this.recordCollectiveEvent(EVENT_IDS.sunset_watch, 1);
-      this.assignGathering('bench', 'sit', 28);
-      this.residents[2].targetSpot = 'shore_0';
       this.pushMemory('weather', '夕凪の海を眺めた');
     } else if (this.weather === 0) {
       this.recordCollectiveEvent(EVENT_IDS.morning_sun, 1);
       this.pushMemory('weather', '晴れ間が戻った');
     }
-    this.pendingTrigger = { kind: 'offering_weather', weather: this.weather, label: WEATHER_NAMES[this.weather] };
+    if (!allAsleep) {
+      this.pendingTrigger = { kind: 'offering_weather', weather: this.weather, label: WEATHER_NAMES[this.weather] };
+    }
     return this.weather;
   }
 
@@ -552,35 +761,58 @@ export class EngawaWorld {
     const clean = String(text || '').trim().replace(/[\r\n\t]+/g, ' ').slice(0, 36);
     if (!clean) return false;
     this.memoText = clean;
-    this.memoTimer = 95;
+    this.memoTimer = this.isAllAsleep() ? 140 : 95;
     this.memoRead = false;
     this.recordCollectiveEvent(EVENT_IDS.memo_read, 1);
-    this.assignGathering('table', 'sit', 32);
     this.pushMemory('memo', `メモ「${clean}」`);
-    this.pendingTrigger = { kind: 'offering_memo', memo: clean };
+    if (!this.isAllAsleep()) {
+      this.assignGathering('table', 'sit', 32);
+      this.pendingTrigger = { kind: 'offering_memo', memo: clean };
+    }
     return true;
   }
 
   advanceTimeOfDay() {
-    const hr = (this.daySeconds / 3600) % 24;
-    if (hr < 11.5) this.daySeconds = 49000; // ~13:36 afternoon
-    else if (hr < 15.8) this.daySeconds = 61800; // ~17:10 dusk
-    else if (hr < 18.6) this.daySeconds = 74000; // ~20:33 night
-    else {
-      this.daySeconds = 29400; // ~08:10 morning
-      this.dayCount += 1;
+    const hr = (((this.daySeconds / 3600) % 24) + 24) % 24;
+    if (hr < 5.5 || hr >= 21.0) {
+      this.daySeconds = 29400;                   // ~08:10 朝 (next day wake up)
+      if (hr >= 21.0) this.dayCount += 1;
       this.epoch += 1;
+      this._goodnightSentToday = false;
+      this._morningWakeSentToday = true;
       this.recordCollectiveEvent(EVENT_IDS.morning_sun, 1);
-    }
+      for (const r of this.residents) {
+        r.asleep = false;
+        this._setTargetSpot(r, `engawa_${r.idx}`);
+        r.dwellSec = 18 + this.rng() * 8;
+        r.drowsiness = 0.12;
+      }
+      this.pendingTrigger = { kind: 'morning_wake', label: 'おはよう' };
+      return this.getTimePhase();
+    } else if (hr < 11.5) this.daySeconds = 49000;      // ~13:36 昼下がり
+    else if (hr < 15.8) this.daySeconds = 61800;        // ~17:10 夕暮れ
+    else if (hr < 18.6) this.daySeconds = 70200;        // ~19:30 宵 (campfire gathering)
+    else this.daySeconds = 81000;                       // ~22:30 夜 (bedtime in futons)
     const ph = this.getTimePhase();
-    if (ph.night > 0.5) {
+    if (ph.key === 'night') {
+      this._goodnightSentToday = true;
+      this._morningWakeSentToday = false;
+      for (const r of this.residents) {
+        this._setTargetSpot(r, `bed_${r.idx}`);
+        r.dwellSec = 24;
+      }
+      this.pendingTrigger = { kind: 'goodnight', label: 'おやすみ' };
+    } else if (ph.key === 'evening' || ph.night > 0.5) {
       this.assignGathering('fire', 'sit', 32);
       this.recordCollectiveEvent(EVENT_IDS.night_fire, 1);
+      this.pendingTrigger = { kind: 'atmosphere', phase: ph.key, label: ph.label };
     } else if (ph.twilight > 0.5) {
       this.assignGathering('engawa', 'sit', 26);
       this.recordCollectiveEvent(EVENT_IDS.sunset_watch, 1);
+      this.pendingTrigger = { kind: 'atmosphere', phase: ph.key, label: ph.label };
+    } else {
+      this.pendingTrigger = { kind: 'atmosphere', phase: ph.key, label: ph.label };
     }
-    this.pendingTrigger = { kind: 'atmosphere', phase: ph.key, label: ph.label };
     return ph;
   }
 
@@ -590,7 +822,9 @@ export class EngawaWorld {
     this.epoch += 6;
     this.recordCollectiveEvent(EVENT_IDS.sea_breeze, 1);
     this.pushMemory('season', `${SEASON_NAMES[this.season]}の風が吹いた`);
-    this.pendingTrigger = { kind: 'atmosphere', season: this.season, label: SEASON_NAMES[this.season] };
+    if (!this.isAllAsleep()) {
+      this.pendingTrigger = { kind: 'atmosphere', season: this.season, label: SEASON_NAMES[this.season] };
+    }
     return this.season;
   }
 
@@ -618,6 +852,7 @@ export class EngawaWorld {
   }
 
   _chooseNextSpotFor(r) {
+    if (shouldResidentSleep(r, this.daySeconds)) return `bed_${r.idx}`;
     if (this.weather === 2) return `engawa_${r.idx}`;
     if (this.teaTimer > 8 || (this.memoTimer > 12 && !this.memoRead)) return `table_${r.idx}`;
     if (this.isFireLit() && this.rng() < 0.72) return `fire_${r.idx}`;
@@ -633,6 +868,24 @@ export class EngawaWorld {
     const occupied = new Set(this.residents.filter((o) => o.idx !== r.idx).map((o) => o.targetSpot));
     const free = choices.filter((s) => !occupied.has(s));
     return free[Math.floor(this.rng() * free.length)] || `engawa_${r.idx}`;
+  }
+
+  _corridorElevation(r) {
+    if (r.z <= -1.25) {
+      const targetBed = SPOTS[`bed_${r.idx}`];
+      const dBed = targetBed ? Math.hypot(r.x - targetBed.x, r.z - targetBed.z) : 9;
+      if (r.targetSpot === `bed_${r.idx}` && dBed < 0.42) {
+        const t = Math.max(0, Math.min(1, 1 - dBed / 0.42));
+        return (COTTAGE_Y + 0.445) * (1 - t) + (COTTAGE_Y + 0.53) * t;
+      }
+      return COTTAGE_Y + 0.445;
+    }
+    if (r.z < -0.75) {
+      const t = Math.max(0, Math.min(1, (-0.75 - r.z) / 0.50));
+      const gy = terrainHeightAt(r.x, r.z);
+      return gy * (1 - t) + (COTTAGE_Y + 0.445) * t;
+    }
+    return terrainHeightAt(r.x, r.z);
   }
 
   step(dtSec) {
@@ -678,8 +931,10 @@ export class EngawaWorld {
         this.weather = next;
         if (next === 2) {
           this.recordCollectiveEvent(EVENT_IDS.rain_shelter, 1);
-          this.assignGathering('engawa', 'sit', 34);
-          this.pendingTrigger = { kind: 'offering_weather', weather: 2, label: WEATHER_NAMES[2] };
+          if (!this.isAllAsleep()) {
+            this.assignGathering('engawa', 'sit', 34);
+            this.pendingTrigger = { kind: 'offering_weather', weather: 2, label: WEATHER_NAMES[2] };
+          }
         }
       }
     }
@@ -688,45 +943,182 @@ export class EngawaWorld {
     for (const r of this.residents) {
       // Gentle Ornstein-Uhlenbeck body-noise drift
       const noise = (this.rng() - 0.5) * 0.14;
-      const targetWarmth = this.isFireLit() || this.teaTimer > 0 ? 0.78 : this.weather === 2 ? 0.48 : 0.68;
+      const targetWarmth = r.asleep ? 0.84 : (this.isFireLit() || this.teaTimer > 0 ? 0.78 : this.weather === 2 ? 0.48 : 0.68);
       r.warmth = Math.max(0.15, Math.min(1, r.warmth + (targetWarmth - r.warmth) * dt * 0.08 + noise * dt));
-      const targetDrowse = ph.night > 0.6 ? 0.62 : 0.16;
+      const targetDrowse = r.asleep ? 0.90 : ph.night > 0.6 ? 0.68 : 0.16;
       r.drowsiness = Math.max(0.05, Math.min(0.95, r.drowsiness + (targetDrowse - r.drowsiness) * dt * 0.06 + noise * dt));
       r.gutTone = Math.max(-0.8, Math.min(0.8, r.gutTone + (-r.gutTone * 0.04 + (this.rng() - 0.48) * 0.22) * dt));
 
-      const tsp = SPOTS[r.targetSpot] || SPOTS[`engawa_${r.idx}`];
-      const dx = tsp.x - r.x;
-      const dz = tsp.z - r.z;
-      const dist = Math.hypot(dx, dz);
+      // Nighttime sleep & morning wake transitions
+      const shouldSleep = shouldResidentSleep(r, this.daySeconds);
+      const bedKey = `bed_${r.idx}`;
+      if (shouldSleep) {
+        if (r.targetSpot !== bedKey) {
+          this._setTargetSpot(r, bedKey);
+          r.dwellSec = 24;
+          if (!this._goodnightSentToday) {
+            this._goodnightSentToday = true;
+            this._morningWakeSentToday = false;
+            this.pendingTrigger = { kind: 'goodnight', label: 'おやすみ' };
+          }
+        }
+      } else if (r.asleep || r.targetSpot.startsWith('bed_')) {
+        r.asleep = false;
+        this._setTargetSpot(r, `engawa_${r.idx}`);
+        r.dwellSec = 16 + this.rng() * 10;
+        r.warmth = Math.min(1, r.warmth + 0.10);
+        r.drowsiness = 0.12;
+        if (!this._morningWakeSentToday) {
+          this._morningWakeSentToday = true;
+          this._goodnightSentToday = false;
+          this.recordCollectiveEvent(EVENT_IDS.morning_sun, 1);
+          this.pendingTrigger = { kind: 'morning_wake', label: 'おはよう' };
+        }
+      }
 
+      if (!Array.isArray(r.waypoints) || r.waypoints.length === 0) {
+        const tspCheck = SPOTS[r.targetSpot] || SPOTS[`engawa_${r.idx}`];
+        if (Math.hypot(tspCheck.x - r.x, tspCheck.z - r.z) > 0.09) {
+          r.waypoints = this._buildRoute(r, r.targetSpot);
+        }
+      }
+
+      const tsp = SPOTS[r.targetSpot] || SPOTS[`engawa_${r.idx}`];
+      const wp = r.waypoints && r.waypoints.length > 0 ? r.waypoints[0] : null;
       if (r.poseTimer > 0) r.poseTimer = Math.max(0, r.poseTimer - dt);
 
-      if (dist > 0.09) {
+      if (wp) {
+        const dx = wp.x - r.x;
+        const dz = wp.z - r.z;
+        const dist = Math.hypot(dx, dz);
+        if (dist <= 0.08) {
+          r.x = wp.x;
+          r.z = wp.z;
+          r.zone = wp.zone;
+          r.waypoints.shift();
+          if (r.waypoints.length === 0) {
+            r.spot = r.targetSpot;
+            r.x = tsp.x;
+            r.z = tsp.z;
+            r.y = spotWorldY(tsp);
+            r.zone = tsp.zone;
+            if (shouldSleep && r.targetSpot === bedKey) {
+              r.asleep = true;
+              r.pose = 'sleep';
+              r.dwellSec = 20;
+            }
+          } else {
+            r.y = wp.zone === 'yard' && r.zone === 'yard' ? terrainHeightAt(r.x, r.z) : this._corridorElevation(r);
+          }
+          continue;
+        }
+
         const speed = r.ageBracket === 'elder' ? 0.92 : r.ageBracket === 'child' ? 1.38 : 1.15;
         const stepLen = Math.min(dist, speed * dt);
-        r.x += (dx / dist) * stepLen;
-        r.z += (dz / dist) * stepLen;
-        r.y = terrainHeightAt(r.x, r.z);
-        r.dirX = dx >= -0.02 ? 1 : -1;
+        const ux = dx / dist;
+        const uz = dz / dist;
+
+        if (r.zone === 'yard' && wp.zone === 'yard') {
+          let sx = ux;
+          let sz = uz;
+          const exempt = new Set();
+          if (wp.exemptBench || (r.spot && r.spot.startsWith('bench_') && Math.hypot(r.x - BENCH_POS.x, r.z - BENCH_POS.z) < 1.35)) {
+            exempt.add('bench');
+          }
+
+          // Tangential obstacle steering
+          for (const ob of YARD_OBSTACLES) {
+            if (ob.exemptArea && exempt.has(ob.exemptArea)) continue;
+            const hit = signedDistObstacle(r.x, r.z, ob);
+            if (hit.sd < 0.68) {
+              const tLx = -hit.nz, tLz = hit.nx;
+              const tRx = hit.nz,  tRz = -hit.nx;
+              const dotL = tLx * ux + tLz * uz;
+              const dotR = tRx * ux + tRz * uz;
+              let tx = tLx, tz = tLz;
+              if (Math.abs(dotL - dotR) < 0.18) {
+                if (r.idx % 2 === 1) { tx = tRx; tz = tRz; }
+              } else if (dotR > dotL) {
+                tx = tRx; tz = tRz;
+              }
+              const w = Math.max(0, (0.68 - hit.sd) / 0.68);
+              sx += tx * w * 1.45;
+              sz += tz * w * 1.45;
+              if (hit.sd < 0.18) {
+                const push = (0.18 - hit.sd) * 2.4;
+                sx += hit.nx * push;
+                sz += hit.nz * push;
+              }
+              // Prevent direct pull from canceling wall slide when close
+              const into = sx * hit.nx + sz * hit.nz;
+              if (hit.sd < 0.28 && into < 0) {
+                sx -= hit.nx * into;
+                sz -= hit.nz * into;
+              }
+            }
+          }
+
+          // Gentle resident-to-resident separation while walking in yard
+          for (const other of this.residents) {
+            if (other.idx === r.idx || other.zone !== 'yard') continue;
+            const odx = r.x - other.x;
+            const odz = r.z - other.z;
+            const od = Math.hypot(odx, odz);
+            if (od > 0.01 && od < 0.78 && dist > 0.45) {
+              const sep = ((0.78 - od) / 0.78) * 0.55;
+              sx += (odx / od) * sep;
+              sz += (odz / od) * sep;
+            }
+          }
+
+          const sLen = Math.hypot(sx, sz) || 1;
+          const nx = r.x + (sx / sLen) * stepLen;
+          const nz = r.z + (sz / sLen) * stepLen;
+          const resolved = resolveYardObstacles(nx, nz, exempt);
+          r.x = resolved.x;
+          r.z = resolved.z;
+          r.y = terrainHeightAt(r.x, r.z);
+          r.dirX = (sx / sLen) >= -0.02 ? 1 : -1;
+        } else {
+          // Structured corridor walk on veranda deck / tatami interior
+          r.x += ux * stepLen;
+          r.z += uz * stepLen;
+          if (wp.zone === 'engawa' && r.z <= -0.75 && Math.abs(r.x - WP_VERANDA.x) < 0.75) {
+            r.zone = 'engawa';
+          }
+          r.y = this._corridorElevation(r);
+          r.dirX = ux >= -0.02 ? 1 : -1;
+        }
+
+        r.asleep = false;
         r.walkPhase += dt * (r.ageBracket === 'child' ? 4.8 : 3.6);
         r.pose = 'walk';
       } else {
         r.spot = r.targetSpot;
         r.x = tsp.x;
         r.z = tsp.z;
-        r.y = terrainHeightAt(tsp.x, tsp.z) + tsp.yOff;
-        if (r.poseTimer > 0 && (r.pose === 'lookup' || r.pose === 'sip')) {
-          // hold expressive pose briefly
-        } else if (this.teaTimer > 2 && tsp.area === 'table') {
-          r.pose = this.activeSpeakerIdx === r.idx ? 'sit' : 'sip';
+        r.y = spotWorldY(tsp);
+        r.zone = tsp.zone;
+        if (shouldSleep && r.spot === bedKey) {
+          r.asleep = true;
+          r.pose = 'sleep';
+          r.walkPhase += dt * 0.4;
+          r.dwellSec = 20;
         } else {
-          r.pose = tsp.seated ? 'sit' : 'idle';
-        }
-        r.walkPhase += dt * 0.85;
-        r.dwellSec -= dt;
-        if (r.dwellSec <= 0 && this.activeSpeakerIdx !== r.idx) {
-          r.targetSpot = this._chooseNextSpotFor(r);
-          r.dwellSec = 18 + this.rng() * 18;
+          r.asleep = false;
+          if (r.poseTimer > 0 && (r.pose === 'lookup' || r.pose === 'sip')) {
+            // hold expressive pose briefly
+          } else if (this.teaTimer > 2 && tsp.area === 'table') {
+            r.pose = this.activeSpeakerIdx === r.idx ? 'sit' : 'sip';
+          } else {
+            r.pose = tsp.seated ? 'sit' : 'idle';
+          }
+          r.walkPhase += dt * 0.85;
+          r.dwellSec -= dt;
+          if (r.dwellSec <= 0 && this.activeSpeakerIdx !== r.idx) {
+            this._setTargetSpot(r, this._chooseNextSpotFor(r));
+            r.dwellSec = 18 + this.rng() * 18;
+          }
         }
       }
     }
@@ -755,6 +1147,8 @@ export class EngawaWorld {
       memoText: this.memoText,
       memoTimer: this.memoTimer,
       fireLit: this.isFireLit(),
+      allAsleep: this.isAllAsleep(),
+      anyAsleep: this.isAnyAsleep(),
       memories: this.memories.slice(0, 8),
       residents: this.residents.map((r) => ({
         idx: r.idx,
@@ -771,6 +1165,9 @@ export class EngawaWorld {
         scarfIdx: r.scarfIdx,
         hairStyle: r.hairStyle,
         spot: r.spot,
+        targetSpot: r.targetSpot,
+        zone: r.zone,
+        asleep: Boolean(r.asleep),
         x: r.x,
         y: r.y,
         z: r.z,
@@ -841,15 +1238,21 @@ export class EngawaWorld {
     w.memoTimer = Math.max(0, Number(data.memoTimer) || 0);
     w.memories = Array.isArray(data.memories) ? data.memories.slice(0, 12) : [];
     w.residents = data.residents.map((rd, i) => {
-      const spKey = SPOTS[rd.spot] ? rd.spot : `engawa_${i}`;
+      const age = Math.max(6, Math.min(95, Math.trunc(rd.age || 24)));
+      const ageBracket = ageBracketOf(age);
+      const sleepingNow = shouldResidentSleep({ ageBracket }, w.daySeconds);
+      let spKey = SPOTS[rd.spot] ? rd.spot : `engawa_${i}`;
+      if (sleepingNow) spKey = `bed_${i}`;
+      else if (spKey.startsWith('bed_')) spKey = `engawa_${i}`;
       const sp = SPOTS[spKey];
+      const tgtKey = sleepingNow ? `bed_${i}` : (SPOTS[rd.targetSpot] && !rd.targetSpot.startsWith('bed_') ? rd.targetSpot : spKey);
       return {
         idx: i,
         id: Number(rd.id) || i + 1,
         name: String(rd.name || `旅人${i + 1}`).slice(0, 12),
         sex: rd.sex === 0 ? 0 : 1,
-        age: Math.max(6, Math.min(95, Math.trunc(rd.age || 24))),
-        ageBracket: ageBracketOf(Math.trunc(rd.age || 24)),
+        age,
+        ageBracket,
         archetypeKey: String(rd.archetypeKey || 'calm'),
         archetypeLabel: String(rd.archetypeLabel || '穏やか'),
         archetypeDesc: String(rd.archetypeDesc || ''),
@@ -858,12 +1261,15 @@ export class EngawaWorld {
         scarfIdx: Math.max(0, Math.min(5, Math.trunc(rd.scarfIdx ?? i))),
         hairStyle: Math.max(0, Math.min(7, Math.trunc(rd.hairStyle ?? i))),
         spot: spKey,
-        targetSpot: SPOTS[rd.targetSpot] ? rd.targetSpot : spKey,
+        targetSpot: tgtKey,
+        zone: sp.zone,
+        waypoints: [],
+        asleep: sp.area === 'bed' || sleepingNow,
         x: sp.x,
         z: sp.z,
-        y: terrainHeightAt(sp.x, sp.z) + sp.yOff,
+        y: spotWorldY(sp),
         dirX: i === 2 ? -1 : 1,
-        pose: sp.seated ? 'sit' : 'idle',
+        pose: (sp.area === 'bed' || sleepingNow) ? 'sleep' : sp.seated ? 'sit' : 'idle',
         poseTimer: 0,
         walkPhase: i * 1.4,
         dwellSec: 12 + i * 5,
@@ -875,6 +1281,11 @@ export class EngawaWorld {
         speaking: false,
       };
     });
+    for (const r of w.residents) {
+      if (r.targetSpot !== r.spot) w._setTargetSpot(r, r.targetSpot);
+    }
+    w._goodnightSentToday = w.isAnyAsleep();
+    w._morningWakeSentToday = !w.isAnyAsleep();
     return w;
   }
 }

@@ -142,7 +142,7 @@ class EngawaApp {
         const nm = document.createElement('strong');
         nm.textContent = `${r.name}（${r.age}歳・${r.sex === 0 ? '女' : '男'}）`;
         const arch = document.createElement('span');
-        arch.textContent = r.archetypeLabel;
+        arch.textContent = r.asleep ? `${r.archetypeLabel}・おやすみ中` : r.archetypeLabel;
         top.append(nm, arch);
         const desc = document.createElement('p');
         desc.textContent = r.archetypeDesc;
@@ -181,6 +181,10 @@ class EngawaApp {
     $('weatherText').textContent = snap.weatherName;
     const prev = this.topicBank.getHeaderPreview(2).join('・');
     $('windTopicHint').textContent = prev ? `今日の風便り: ${prev}` : '今日の風便り: 凪';
+    if (snap.allAsleep && this.director && this.director.queue.length === 0 && this.renderer && this.renderer.bubbles.length === 0) {
+      if ($('subSpeaker')) $('subSpeaker').textContent = '縁側';
+      if ($('subText')) $('subText').textContent = '波の音を聞きながら、3人はぐっすり眠っています…';
+    }
   }
 
   _saveNow() {
@@ -276,28 +280,33 @@ class EngawaApp {
 
     // Offerings
     $('offerTeaBtn')?.addEventListener('click', () => {
-      this.world.offerTea();
-      this.director.interruptForOffering();
+      const res = this.world.offerTea();
+      if (!res?.sleeping) this.director.interruptForOffering();
       this.renderer.addRipple(0.2, 1.1, '#f7df9d');
       this.audio.playTeaPour();
       this._hideOfferPopover();
-      this._showNotice('丸テーブルに温かいお茶を置きました');
+      this._showNotice(res?.sleeping
+        ? '3人は眠っています。丸テーブルにそっとお茶を置きました'
+        : '丸テーブルに温かいお茶を置きました');
       this._saveNow();
     });
 
     $('offerChimeBtn')?.addEventListener('click', () => {
-      this.world.ringWindChime();
+      const res = this.world.ringWindChime();
       this.director.interruptForOffering();
       this.renderer.addRipple(-1.45, -1.55, '#a8e6f0');
       this.audio.playWindChime();
       this._hideOfferPopover();
-      this._showNotice('軒先の風鈴が澄んで鳴りました');
+      this._showNotice(res?.sleeping
+        ? '眠っている3人の軒先で、風鈴が静かに鳴りました'
+        : '軒先の風鈴が澄んで鳴りました');
       this._saveNow();
     });
 
     $('offerWeatherBtn')?.addEventListener('click', () => {
+      const asleep = this.world.isAllAsleep();
       const wIdx = this.world.cycleWeather();
-      this.director.interruptForOffering();
+      if (!asleep) this.director.interruptForOffering();
       this._refreshHeader();
       this._hideOfferPopover();
       this._showNotice(`空模様を「${WEATHER_NAMES[wIdx]}」に変えました`);
@@ -309,13 +318,16 @@ class EngawaApp {
       const inp = $('memoInput');
       const txt = inp.value.trim();
       if (!txt) return;
+      const asleep = this.world.isAllAsleep();
       if (this.world.placeMemo(txt)) {
         inp.value = '';
-        this.director.interruptForOffering();
+        if (!asleep) this.director.interruptForOffering();
         this.renderer.addRipple(0.2, 1.1, '#fff3cd');
         this.audio.playMemoRustle();
         this._hideOfferPopover();
-        this._showNotice(`机に「${txt}」のメモを置きました`);
+        this._showNotice(asleep
+          ? `眠っている3人のために、机に「${txt}」のメモを置いておきました`
+          : `机に「${txt}」のメモを置きました`);
         this._saveNow();
       }
     });

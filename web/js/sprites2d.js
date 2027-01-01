@@ -71,8 +71,123 @@ function paintResidentFrame(ctx, ox, frameIdx, spec) {
   ctx.save();
   ctx.translate(ox + 64, 114);
 
-  // Pose: 0=idle, 1=walkA, 2=walkB, 3=sit, 4=sip-tea/look-up
-  const bob = frameIdx === 1 || frameIdx === 2 ? -3.0 : (frameIdx === 3 || frameIdx === 4) ? 10.0 : 0;
+  // Pose: 0=idle, 1=walkA, 2=walkB, 3=sit, 4=sip-tea/look-up, 5=sleep
+  if (frameIdx === 5) {
+    // Cozy tucked-in sleeping portrait resting low on a soft cream pillow (no legs or staff)
+    const headR = isChild ? 18.8 : isYouth ? 17.6 : 16.8;
+    const headY = -30;
+
+    // Soft cream pillow
+    drawSoftEllipse(ctx, 0, -28, 30, 15, '#fbf4e4', '#9c8b76', 1.8);
+    drawSoftEllipse(ctx, -6, -32, 16, 7, '#fffdf7');
+
+    // Back hair fanned gently on the pillow
+    if (hairStyle === 1 || hairStyle === 3 || hairStyle === 6) {
+      ctx.fillStyle = hair;
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = 1.9;
+      ctx.beginPath();
+      ctx.ellipse(-6, headY + 6, headR * 1.15, headR * 0.92, -0.18, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    // Slightly tilted serene head
+    ctx.save();
+    ctx.translate(0, headY);
+    ctx.rotate(-0.14);
+    drawSoftEllipse(ctx, 0, 0, headR, headR * 0.92, skin, ink, 2.2);
+    ctx.save();
+    ctx.globalAlpha = 0.24;
+    drawSoftEllipse(ctx, -headR * 0.24, -headR * 0.22, headR * 0.42, headR * 0.34, '#fff8ea');
+    ctx.restore();
+
+    // Rosy cheeks
+    ctx.fillStyle = 'rgba(235, 145, 126, 0.38)';
+    ctx.beginPath();
+    ctx.ellipse(-5.5, 4.2, 3.6, 2.0, 0, 0, Math.PI * 2);
+    ctx.ellipse(7.5, 4.0, 3.4, 1.9, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Peaceful closed curved sleeping eyes + gentle smile
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 1.75;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.arc(-4.2, 0.2, 2.9, 0.2, Math.PI - 0.2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(5.4, 0.2, 2.9, 0.2, Math.PI - 0.2);
+    ctx.stroke();
+    ctx.lineWidth = 1.45;
+    ctx.beginPath();
+    ctx.arc(0.8, 5.2, 2.4, 0.25, Math.PI - 0.25);
+    ctx.stroke();
+
+    // Hair cap & ornament
+    ctx.fillStyle = hair;
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 2.0;
+    ctx.beginPath();
+    ctx.arc(-0.2, -2.6, headR * 1.03, Math.PI * 0.94, Math.PI * 2.08);
+    ctx.quadraticCurveTo(headR * 0.70, -headR * 0.22, headR * 0.26, -headR * 0.42);
+    ctx.quadraticCurveTo(-headR * 0.14, -headR * 0.18, -headR * 0.46, -headR * 0.46);
+    ctx.quadraticCurveTo(-headR * 0.90, -headR * 0.12, -headR * 1.0, 2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    if (hairStyle === 2 || hairStyle === 5) {
+      drawSoftEllipse(ctx, -6, -headR * 0.92, 5.8, 5.0, hair, ink, 1.8);
+    } else if (hairStyle === 7) {
+      ctx.fillStyle = scarf;
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.ellipse(0.0, -headR * 0.45, headR * 1.02, 3.6, -0.05, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // Cozy folded white collar (eri) + shoulder blanket wrap
+    ctx.beginPath();
+    ctx.moveTo(-26, 2);
+    ctx.quadraticCurveTo(-24, -18, 0, -20);
+    ctx.quadraticCurveTo(24, -18, 26, 2);
+    ctx.closePath();
+    ctx.fillStyle = tunic;
+    ctx.fill();
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 2.1;
+    ctx.stroke();
+
+    // Folded cream quilt edge over shoulders
+    ctx.beginPath();
+    ctx.moveTo(-24, -11);
+    ctx.quadraticCurveTo(0, -22, 24, -11);
+    ctx.quadraticCurveTo(20, -6, 0, -13);
+    ctx.quadraticCurveTo(-20, -6, -24, -11);
+    ctx.closePath();
+    ctx.fillStyle = '#fbf4e6';
+    ctx.fill();
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+
+    // Soft scarf trim accent
+    ctx.strokeStyle = scarf;
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.moveTo(-18, -4);
+    ctx.quadraticCurveTo(0, -11, 18, -4);
+    ctx.stroke();
+
+    ctx.restore();
+    return;
+  }
+
+  const bob = frameIdx === 1 || frameIdx === 2 ? -3.0 : (frameIdx === 3 || frameIdx === 4) ? 13.0 : 0;
   const legSwing = frameIdx === 1 ? 8 : frameIdx === 2 ? -8 : 0;
   const armSwing = frameIdx === 1 ? -7 : frameIdx === 2 ? 7 : 0;
   const lean = isElder ? 2.5 : frameIdx === 4 ? -2.0 : frameIdx === 3 ? 2.2 : 0;
@@ -115,8 +230,8 @@ function paintResidentFrame(ctx, ox, frameIdx, spec) {
   // Legs
   const pantCol = '#5e4c40';
   if (frameIdx >= 3) {
-    drawRoundedLimb(ctx, -4, hipY + 3, -9, 1, 6.8 * sc, pantCol, ink);
-    drawRoundedLimb(ctx, 5, hipY + 3, 12, 1, 6.8 * sc, pantCol, ink);
+    drawRoundedLimb(ctx, -4, hipY + 3, -9, -5, 6.4 * sc, pantCol, ink);
+    drawRoundedLimb(ctx, 5, hipY + 3, 12, -5, 6.4 * sc, pantCol, ink);
   } else {
     drawRoundedLimb(ctx, -4, hipY, -4 - legSwing, -2, 6.8 * sc, pantCol, ink);
     drawRoundedLimb(ctx, 5, hipY, 5 + legSwing, -2, 6.8 * sc, pantCol, ink);
@@ -299,17 +414,17 @@ export class EngawaSpriteAtelier {
     if (entry) entry.tex.dispose();
 
     const cv = document.createElement('canvas');
-    cv.width = 640; // 5 frames x 128
+    cv.width = 768; // 6 frames x 128
     cv.height = 128;
     const ctx = cv.getContext('2d');
-    for (let f = 0; f < 5; f++) {
+    for (let f = 0; f < 6; f++) {
       paintResidentFrame(ctx, f * 128, f, spec);
     }
     const tex = new THREE.CanvasTexture(cv);
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.minFilter = THREE.LinearMipmapLinearFilter;
     tex.magFilter = THREE.LinearFilter;
-    tex.repeat.set(0.2, 1.0);
+    tex.repeat.set(1 / 6, 1.0);
     tex.needsUpdate = true;
     this.resTextures.set(spec.id, { key, tex });
     return tex;
@@ -344,11 +459,11 @@ export class EngawaSpriteAtelier {
     cv.width = 128;
     cv.height = 128;
     const ctx = cv.getContext('2d');
-    const ink = season === 3 ? 'rgba(92, 58, 28, 0.28)' : 'rgba(42, 72, 42, 0.26)';
+    const ink = season === 3 ? 'rgba(92, 58, 28, 0.28)' : season === 4 ? 'rgba(58, 76, 62, 0.18)' : 'rgba(42, 72, 42, 0.26)';
     const pal = season === 3
       ? ['#a38242', '#be9549', '#cfa854', '#92753d', '#dcb664']
       : season === 4
-        ? ['#789079', '#88a088', '#9ab098', '#6a806b', '#abbeaa']
+        ? ['#8ca38b', '#9db39b', '#adc2aa', '#7e967e', '#bccfbb']
         : ['#4f9243', '#60a84c', '#74bb56', '#447f39', '#88cc62'];
     const blades = [
       [18, 126, 4, 68, pal[3], 8],

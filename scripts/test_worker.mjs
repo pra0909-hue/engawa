@@ -33,21 +33,26 @@ async function call(path, opts = {}) {
 const h = await call('/api/health');
 assert.equal(h.status, 200);
 assert.equal(h.json.service, 'engawa-terrarium');
+assert.equal(h.json.version, '0.2.0');
 assert.equal(h.json.asset_ref, 'testsha');
 assert.equal(h.json.kv_bound, true);
+assert.ok(h.json.features.includes('nighttime_tatami_sleep'));
+assert.ok(h.json.features.includes('obstacle_avoidance_nav'));
 
 // 2. Grammar guard mirrored identically
 assert.equal(cleanJoinVoice('今日もなんとかやっていけそう', 'な。'), '今日もなんとかやっていけそうだな。');
 assert.equal(cleanJoinVoice('ありがたい', 'な。'), 'ありがたいな。');
+assert.equal(cleanJoinVoice('ちょっと好きかも', 'かな。'), 'ちょっと好きかも。');
 
-// 3. RSS extractor dark-news filter in Worker
+// 3. RSS extractor dark-news & hygiene filter in Worker
 const sampleXml = `<rss><channel>
   <item><title>地震と火災で被害 - 速報</title></item>
   <item><title>森美術館で「光の庭」展覧会 季節の紅茶も人気 - 美術ナビ</title></item>
+  <item><title>ホテルアフターヌーンティー 「舐めてるな」「あんたのせい」 サービス エラー</title></item>
 </channel></rss>`;
 const ext = extractTopicsFromRssXml([sampleXml], '2027-01-01T00:00:00.000Z', 10);
 assert.ok(ext.items.some((x) => x.word === '光の庭'));
-assert.equal(ext.items.some((x) => /地震|火災|被害/.test(x.word)), false);
+assert.equal(ext.items.some((x) => /地震|火災|被害|ホテルアフターヌ|ーンティー|舐めてるな|あんたのせい|サービス|エラー/.test(x.word)), false);
 
 // 4. Seed KV and test GET /api/topics + POST /api/topics/refresh rate limit
 await mockKv.put('daily_topics', JSON.stringify({

@@ -77,6 +77,11 @@ const STOPWORDS = new Set([
   "特別", "記念", "完全", "徹底", "無料", "公式", "限定", "新規", "企画", "配信",
   "ドッキリ", "バトル", "スペシャル", "リクエスト", "スケジュール", "レポート",
   "オンライン", "キャンペーン", "シリーズ", "ランキング", "チャンネル", "コメント",
+  "好き", "嫌い", "サービス", "エラー", "リスト", "データ", "ユーザー", "アプリ",
+  "サイト", "ページ", "ボタン", "リンク", "ホテルアフターヌ", "人々", "問題",
+  "対策", "確認", "対応", "利用", "提供", "実施", "変更", "追加", "削除", "更新",
+  "設定", "機能", "状態", "内容", "状況", "影響", "効果", "価値", "意見", "感想",
+  "評判", "人気",
 ]);
 
 const TITLE_SUFFIX_RE = /(?:氏|さん|君|殿|長|士|員|者|社|庁|省|党|軍|隊|署|閣|府|県|市|区|町|村)$/;
@@ -123,7 +128,7 @@ function applyChildSafe(text, age) {
 function cleanJoinVoice(body, tail) {
   const b = String(body || "").trim().replace(/[。、！？」]+$/g, "");
   if (!b) return tail;
-  if (/[よねなさかぞわだの]$/.test(b) || /(もん|よう|くれ|ろ|なきゃ|ないと|ありがとう|いい|ない)$/.test(b)) {
+  if (/[よねなさかぞわだの]$/.test(b) || /(もん|よう|くれ|ろ|なきゃ|ないと|ありがとう|いい|ない|かも)$/.test(b)) {
     return b + "。";
   }
   if (/(そう|みたい)$/.test(b)) {
@@ -207,12 +212,17 @@ function extractTopicsFromRssXml(xmlList, nowIso, maxItems = 20) {
       while ((qm = qRe.exec(title)) !== null) {
         const phrase = qm[1].trim();
         if (/[！？!?…、。wｗ\s]/.test(phrase)) continue;
-        if (/(?:だよ|だろ|って|ない|する|した|ます|です|から|ので|けど|やん|かな|よね|すべき|すぎる)$/.test(phrase)) continue;
+        if (/あんた|お前|テメェ|舐め/.test(phrase)) continue;
+        if (/(?:だよ|だろ|って|ない|する|した|ます|です|から|ので|けど|やん|かな|よね|すべき|すぎる|てるな|せい|じゃ|じゃん|しろ|やめろ|おかしい)$/.test(phrase)) continue;
         push(phrase, title, 3);
       }
-      const kataRe = /[\u30A1-\u30FC]{3,8}/g;
+      const kataRe = /[\u30A1-\u30FC]+/g;
       let km;
-      while ((km = kataRe.exec(title)) !== null) push(km[0], title, 2);
+      while ((km = kataRe.exec(title)) !== null) {
+        const token = km[0];
+        if (token.length < 3 || token.length > 8) continue;
+        push(token, title, 2);
+      }
       const kanjiRe = /[\u4E00-\u9FFF]{2,6}/g;
       let jm;
       while ((jm = kanjiRe.exec(title)) !== null) push(jm[0], title, 1);
@@ -387,7 +397,7 @@ export default {
       return jsonResp({
         status: "ok",
         service: "engawa-terrarium",
-        version: "0.1.0",
+        version: "0.2.0",
         default_model: DEFAULT_GEMINI_MODEL,
         asset_ref: (env && env.ASSET_GIT_REF) || "main",
         kv_bound: Boolean(env && env.ENGAWA_TOPICS_KV),
@@ -398,6 +408,8 @@ export default {
           "hybrid_gemini_byok_scene_upgrade",
           "four_gentle_offerings",
           "procedural_furin_soundscape",
+          "nighttime_tatami_sleep",
+          "obstacle_avoidance_nav",
         ],
       });
     }

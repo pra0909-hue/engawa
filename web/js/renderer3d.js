@@ -4,7 +4,13 @@
 // 3 expressive UV-mirrored 2D watercolor residents, and guaranteed non-overlapping speech bubbles.
 
 import * as THREE from 'three';
-import { terrainHeightAt } from './riverbed.js';
+import {
+  terrainHeightAt,
+  COTTAGE_POS, COTTAGE_Y,
+  TABLE_POS, TABLE_Y,
+  FIRE_POS,
+  BENCH_POS, BENCH_Y,
+} from './riverbed.js';
 import { EngawaSpriteAtelier } from './sprites2d.js';
 
 // Note: Three.js ShaderMaterial with glslVersion: THREE.GLSL3 injects the GLSL ES 3.00 header automatically.
@@ -278,29 +284,37 @@ export class EngawaRenderer3D {
   }
 
   _makeCrossedVerticalGeo(w, h, yBase = 0) {
-    const g1 = new THREE.PlaneGeometry(w, h);
-    g1.translate(0, yBase + h * 0.5, 0);
-    const g2 = g1.clone().rotateY(Math.PI * 0.5);
-    const p1 = g1.attributes.position.array, p2 = g2.attributes.position.array;
-    const n1 = g1.attributes.normal.array, n2 = g2.attributes.normal.array;
-    const u1 = g1.attributes.uv.array, u2 = g2.attributes.uv.array;
-    const pos = new Float32Array(p1.length + p2.length);
-    pos.set(p1, 0); pos.set(p2, p1.length);
-    const norm = new Float32Array(n1.length + n2.length);
-    norm.set(n1, 0); norm.set(n2, n1.length);
-    const uv = new Float32Array(u1.length + u2.length);
-    uv.set(u1, 0); uv.set(u2, u1.length);
-    const i1 = g1.index.array;
-    const vOff = g1.attributes.position.count;
-    const idx = new Uint16Array(i1.length * 2);
-    idx.set(i1, 0);
-    for (let i = 0; i < i1.length; i++) idx[i1.length + i] = i1[i] + vOff;
+    // 4 FrontSide quads (2 crossed planes duplicated back-to-back) prevent flipped dome normals
+    const base = new THREE.PlaneGeometry(w, h);
+    base.translate(0, yBase + h * 0.5, 0);
+    const quads = [
+      base,
+      base.clone().rotateY(Math.PI),
+      base.clone().rotateY(Math.PI * 0.5),
+      base.clone().rotateY(Math.PI * 1.5),
+    ];
+    for (const q of quads) this._applyDomeNormals(q);
+    const vCount = base.attributes.position.count;
+    const pos = new Float32Array(vCount * 3 * quads.length);
+    const norm = new Float32Array(vCount * 3 * quads.length);
+    const uv = new Float32Array(vCount * 2 * quads.length);
+    const iLen = base.index.array.length;
+    const idx = new Uint16Array(iLen * quads.length);
+    for (let k = 0; k < quads.length; k++) {
+      const q = quads[k];
+      pos.set(q.attributes.position.array, k * vCount * 3);
+      norm.set(q.attributes.normal.array, k * vCount * 3);
+      uv.set(q.attributes.uv.array, k * vCount * 2);
+      const qi = q.index.array;
+      const vOff = k * vCount;
+      for (let i = 0; i < iLen; i++) idx[k * iLen + i] = qi[i] + vOff;
+      q.dispose();
+    }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     geo.setAttribute('normal', new THREE.BufferAttribute(norm, 3));
     geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
     geo.setIndex(new THREE.BufferAttribute(idx, 1));
-    g1.dispose(); g2.dispose();
     return geo;
   }
 
@@ -340,7 +354,7 @@ export class EngawaRenderer3D {
     this.fireLight = new THREE.PointLight(0xff9c44, 0, 12, 1.5);
     this.scene.add(this.fireLight);
     this.shojiLight = new THREE.PointLight(0xffca7a, 0, 11, 1.6);
-    this.shojiLight.position.set(-3.6, terrainHeightAt(-3.6, -2.5) + 1.55, -2.6);
+    this.shojiLight.position.set(COTTAGE_POS.x, COTTAGE_Y + 1.55, -3.55);
     this.scene.add(this.shojiLight);
 
     this.skyUniforms = {
@@ -532,55 +546,150 @@ export class EngawaRenderer3D {
     const woodWarm = new THREE.MeshLambertMaterial({ color: 0xa47449 });
     const woodLight = new THREE.MeshLambertMaterial({ color: 0xc29768 });
     const plasterMat = new THREE.MeshLambertMaterial({ color: 0xf4ead4 });
+    const interiorMat = new THREE.MeshLambertMaterial({ color: 0xe6d8bc });
+    const tatamiMat = new THREE.MeshLambertMaterial({ color: 0xc8bf86 });
+    const heriMat = new THREE.MeshLambertMaterial({ color: 0x576953 });
+    const ceilingMat = new THREE.MeshLambertMaterial({ color: 0x8e6b4a });
     const roofMat = new THREE.MeshLambertMaterial({ color: 0x56646e });
     const stoneMat = new THREE.MeshLambertMaterial({ color: 0x93988e });
 
-    // 1. Seaside Engawa Cottage (-3.6, -3.5) facing +z toward garden & sea
+    // 1. Seaside Engawa Cottage (-3.6, -3.5) with open-front recessed tatami room
     const cg = new THREE.Group();
-    const cy = terrainHeightAt(-3.6, -2.8);
-    cg.position.set(-3.6, cy, -3.5);
+    cg.position.set(COTTAGE_POS.x, COTTAGE_Y, COTTAGE_POS.z);
 
-    // Stone foundation piers under veranda
+    // Stone foundation piers under veranda (extended down to anchor firmly on slope)
     for (const px of [-2.4, -0.8, 0.8, 2.4]) {
-      const pier = sh(new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.20, 0.44, 6), stoneMat));
-      pier.position.set(px, 0.16, 1.38);
+      const pier = sh(new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.22, 0.78, 6), stoneMat));
+      pier.position.set(px, 0.04, 1.38);
       cg.add(pier);
     }
-    // Raised veranda deck (engawa) — top sits ~y+0.44 matching SPOTS.engawa_*
+    // Under-room stone/timber skirt anchored into coastal slope
+    const skirt = sh(new THREE.Mesh(new THREE.BoxGeometry(5.55, 0.80, 3.30), woodDark));
+    skirt.position.set(0, -0.02, -0.82);
+    cg.add(skirt);
+
+    // Raised veranda deck (engawa) — top sits at y_local = 0.44 matching SPOTS.engawa_*
     const deck = sh(new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.14, 1.85), woodLight));
     deck.position.set(0, 0.37, 1.32);
     cg.add(deck);
+    // Threshold rail separating veranda and tatami floor
+    const threshold = sh(new THREE.Mesh(new THREE.BoxGeometry(5.55, 0.04, 0.12), woodDark));
+    threshold.position.set(0, 0.44, 0.78);
+    cg.add(threshold);
     // Stepping stone in front of center veranda
     const stepStone = sh(new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.52, 0.18, 7), stoneMat));
     stepStone.position.set(0.05, 0.08, 2.52);
     stepStone.scale.set(1.3, 1, 0.8);
     cg.add(stepStone);
 
-    // Cottage walls
-    const body = sh(new THREE.Mesh(new THREE.BoxGeometry(5.4, 2.35, 3.3), plasterMat));
-    body.position.set(0, 1.48, -0.85);
-    cg.add(body);
-    // Warm cedar floor sill & trim
-    const sill = sh(new THREE.Mesh(new THREE.BoxGeometry(5.55, 0.16, 3.45), woodDark));
-    sill.position.set(0, 0.36, -0.85);
-    cg.add(sill);
+    // Recessed tatami interior floor (top at y_local = 0.44)
+    const tatamiFloor = sh(new THREE.Mesh(new THREE.BoxGeometry(5.25, 0.12, 3.25), tatamiMat));
+    tatamiFloor.position.set(0, 0.38, -0.82);
+    cg.add(tatamiFloor);
+    for (const bx of [-1.75, -0.59, 0.59, 1.75]) {
+      const strip = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.012, 3.22), heriMat);
+      strip.position.set(bx, 0.442, -0.82);
+      cg.add(strip);
+    }
+    const crossStrip = new THREE.Mesh(new THREE.BoxGeometry(5.22, 0.012, 0.06), heriMat);
+    crossStrip.position.set(0, 0.442, -0.82);
+    cg.add(crossStrip);
 
-    // Glowing Shoji sliding screens facing +z
-    this.shojiMat = new THREE.MeshBasicMaterial({ color: 0xf4ebd2 });
-    const shoji = new THREE.Mesh(new THREE.PlaneGeometry(3.8, 1.55), this.shojiMat);
-    shoji.position.set(0, 1.24, 0.81);
-    cg.add(shoji);
-    // Fine shoji wooden lattice bars
-    for (let i = -3; i <= 3; i++) {
-      const vb = new THREE.Mesh(new THREE.BoxGeometry(0.045, 1.58, 0.04), woodDark);
-      vb.position.set(i * 0.62, 1.24, 0.82);
-      cg.add(vb);
+    // Recessed room walls (back, left, right, front cheeks, front header, ceiling)
+    const backWall = sh(new THREE.Mesh(new THREE.BoxGeometry(5.55, 2.35, 0.16), interiorMat));
+    backWall.position.set(0, 1.56, -2.42);
+    cg.add(backWall);
+    const leftWall = sh(new THREE.Mesh(new THREE.BoxGeometry(0.16, 2.35, 3.30), plasterMat));
+    leftWall.position.set(-2.68, 1.56, -0.82);
+    cg.add(leftWall);
+    const rightWall = sh(new THREE.Mesh(new THREE.BoxGeometry(0.16, 2.35, 3.30), plasterMat));
+    rightWall.position.set(2.68, 1.56, -0.82);
+    cg.add(rightWall);
+    for (const cx of [-2.42, 2.42]) {
+      const cheek = sh(new THREE.Mesh(new THREE.BoxGeometry(0.55, 2.35, 0.16), plasterMat));
+      cheek.position.set(cx, 1.56, 0.78);
+      cg.add(cheek);
     }
-    for (let j = 0; j < 4; j++) {
-      const hb = new THREE.Mesh(new THREE.BoxGeometry(3.84, 0.04, 0.04), woodDark);
-      hb.position.set(0, 0.56 + j * 0.46, 0.82);
-      cg.add(hb);
+    const header = sh(new THREE.Mesh(new THREE.BoxGeometry(5.55, 0.68, 0.16), plasterMat));
+    header.position.set(0, 2.39, 0.78);
+    cg.add(header);
+    const ceiling = sh(new THREE.Mesh(new THREE.BoxGeometry(5.4, 0.12, 3.2), ceilingMat));
+    ceiling.position.set(0, 2.62, -0.82);
+    cg.add(ceiling);
+
+    // Two open sliding shoji doors framing the wide doorway (x_local in [-1.62, +1.62] completely open)
+    this.shojiMat = new THREE.MeshBasicMaterial({ color: 0xf4ebd2, transparent: true, opacity: 0.90 });
+    for (const dx of [-2.10, 2.10]) {
+      const door = new THREE.Group();
+      door.position.set(dx, 1.26, 0.74);
+      const panel = new THREE.Mesh(new THREE.PlaneGeometry(0.96, 1.56), this.shojiMat);
+      door.add(panel);
+      for (const fx of [-0.46, 0, 0.46]) {
+        const vb = new THREE.Mesh(new THREE.BoxGeometry(0.04, 1.58, 0.04), woodDark);
+        vb.position.set(fx, 0, 0.01);
+        door.add(vb);
+      }
+      for (let j = 0; j < 4; j++) {
+        const hb = new THREE.Mesh(new THREE.BoxGeometry(0.98, 0.036, 0.04), woodDark);
+        hb.position.set(0, -0.64 + j * 0.43, 0.01);
+        door.add(hb);
+      }
+      cg.add(door);
     }
+
+    // Cozy indoor andon paper lamp (back-right corner)
+    const andonGroup = new THREE.Group();
+    andonGroup.position.set(1.98, 0.44, -1.78);
+    const aBase = sh(new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.06, 0.28), woodDark));
+    aBase.position.y = 0.03;
+    andonGroup.add(aBase);
+    this.andonMat = new THREE.MeshBasicMaterial({ color: 0xffdf99 });
+    const aCore = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.36, 0.20), this.andonMat);
+    aCore.position.y = 0.26;
+    andonGroup.add(aCore);
+    for (const [px, pz] of [[-0.11, -0.11], [0.11, -0.11], [-0.11, 0.11], [0.11, 0.11]]) {
+      const st = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.46, 0.025), woodDark);
+      st.position.set(px, 0.24, pz);
+      andonGroup.add(st);
+    }
+    cg.add(andonGroup);
+
+    // Stacked daytime futon pile tucked neatly in back-left corner (visible when nobody sleeps)
+    this.foldedFutonGroup = new THREE.Group();
+    this.foldedFutonGroup.position.set(-1.92, 0.44, -1.75);
+    const shikiFoldMat = new THREE.MeshLambertMaterial({ color: 0xf6efe0 });
+    const quiltColors = [0x6f8fa6, 0xc9836a, 0x7d9b76];
+    for (let k = 0; k < 3; k++) {
+      const fold = sh(new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.14, 0.62), k === 0 ? shikiFoldMat : new THREE.MeshLambertMaterial({ color: quiltColors[k - 1] })));
+      fold.position.set(0, 0.07 + k * 0.145, 0);
+      fold.rotation.y = (k - 1) * 0.06;
+      this.foldedFutonGroup.add(fold);
+    }
+    cg.add(this.foldedFutonGroup);
+
+    // 3 laid-out nighttime futons matching SPOTS.bed_0/1/2 (x_local = -1.18, 0.0, +1.18)
+    const bedXS = [-1.18, 0.0, 1.18];
+    const pillowMat = new THREE.MeshLambertMaterial({ color: 0xfbf4e4 });
+    const trimMat = new THREE.MeshLambertMaterial({ color: 0xfbf6ea });
+    this.bedFutons = bedXS.map((bx, i) => {
+      const fg = new THREE.Group();
+      fg.position.set(bx, 0, -0.58);
+      fg.visible = false;
+      const mattress = sh(new THREE.Mesh(new THREE.BoxGeometry(0.90, 0.08, 1.48), shikiFoldMat));
+      mattress.position.set(0, 0.48, 0);
+      fg.add(mattress);
+      const pillow = sh(new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.10, 0.24), pillowMat));
+      pillow.position.set(0, 0.55, -0.48);
+      fg.add(pillow);
+      const blanket = sh(new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.13, 0.80), new THREE.MeshLambertMaterial({ color: quiltColors[i] })));
+      blanket.position.set(0, 0.58, 0.30);
+      fg.add(blanket);
+      const cuff = sh(new THREE.Mesh(new THREE.BoxGeometry(0.93, 0.136, 0.14), trimMat));
+      cuff.position.set(0, 0.585, -0.05);
+      fg.add(cuff);
+      cg.add(fg);
+      return fg;
+    });
 
     // Veranda wooden corner posts supporting overhanging eaves
     for (const px of [-2.55, 2.55]) {
@@ -605,7 +714,7 @@ export class EngawaRenderer3D {
     ridge.position.set(0, 3.60, -0.78);
     cg.add(ridge);
 
-    // Decorative stepping wooden lantern pillar near left post
+    // Decorative stepping wooden lantern pillar near left post (world -6.50, -1.00)
     const lPost = sh(new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.72, 0.16), woodDark));
     lPost.position.set(-2.9, 0.36, 2.5);
     cg.add(lPost);
@@ -614,7 +723,7 @@ export class EngawaRenderer3D {
     lBulb.position.set(-2.9, 0.84, 2.5);
     cg.add(lBulb);
 
-    // Hanging Glass Wind Chime (furin) at veranda right eave (-1.45, -, -1.55 in world)
+    // Hanging Glass Wind Chime (furin) at veranda right eave
     this.chimePivot = new THREE.Group();
     this.chimePivot.position.set(2.15, 2.48, 2.08);
     const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.28, 4), new THREE.MeshBasicMaterial({ color: 0x3b2c25 }));
@@ -636,10 +745,9 @@ export class EngawaRenderer3D {
 
     this.scene.add(cg);
 
-    // 2. Round Garden Tea Table (0.2, 1.1) + 3 low stools + toggleable Tea Set & Paper Memo
+    // 2. Round Garden Tea Table (0.2, 1.1) + 3 low stools aligned to SPOTS.table_0/1/2 (top = TABLE_Y + 0.22)
     const tg = new THREE.Group();
-    const ty = terrainHeightAt(0.2, 1.1);
-    tg.position.set(0.2, ty, 1.1);
+    tg.position.set(TABLE_POS.x, TABLE_Y, TABLE_POS.z);
     const tableTop = sh(new THREE.Mesh(new THREE.CylinderGeometry(0.84, 0.80, 0.10, 20), woodWarm));
     tableTop.position.y = 0.44;
     tg.add(tableTop);
@@ -648,12 +756,12 @@ export class EngawaRenderer3D {
       leg.position.set(lx, 0.22, lz);
       tg.add(leg);
     }
-    for (const [sx, sz] of [[-1.30, 0.05], [0.0, -1.25], [1.30, 0.05]]) {
-      const seat = sh(new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.28, 0.12, 12), woodLight));
-      seat.position.set(sx, 0.24, sz);
+    for (const [sx, sz] of [[-1.42, 0.12], [0.0, -1.42], [1.42, 0.12]]) {
+      const seat = sh(new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.28, 0.08, 12), woodLight));
+      seat.position.set(sx, 0.18, sz);
       tg.add(seat);
-      const stump = sh(new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.14, 0.24, 7), woodDark));
-      stump.position.set(sx, 0.12, sz);
+      const stump = sh(new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.14, 0.18, 7), woodDark));
+      stump.position.set(sx, 0.09, sz);
       tg.add(stump);
     }
 
@@ -703,8 +811,8 @@ export class EngawaRenderer3D {
 
     // 3. Stone Campfire Ring (4.4, 1.6)
     const fg = new THREE.Group();
-    const fy = terrainHeightAt(4.4, 1.6);
-    fg.position.set(4.4, fy, 1.6);
+    const fy = terrainHeightAt(FIRE_POS.x, FIRE_POS.z);
+    fg.position.set(FIRE_POS.x, fy, FIRE_POS.z);
     for (let i = 0; i < 8; i++) {
       const a = (i / 8) * Math.PI * 2;
       const stone = sh(new THREE.Mesh(new THREE.DodecahedronGeometry(0.17, 0), stoneMat));
@@ -736,24 +844,23 @@ export class EngawaRenderer3D {
     }
     this.scene.add(fg);
 
-    // 4. Seaside Wooden Bench (-3.35, 4.25)
+    // 4. Seaside Wooden Bench (-3.35, 4.25, top = BENCH_Y + 0.36 matching SPOTS.bench_0/1)
     const bg = new THREE.Group();
-    const by = terrainHeightAt(-3.35, 4.25);
-    bg.position.set(-3.35, by, 4.25);
-    bg.rotation.y = 0.24;
+    bg.position.set(BENCH_POS.x, BENCH_Y, BENCH_POS.z);
+    bg.rotation.y = BENCH_POS.rotY;
     const bSeat = sh(new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.12, 0.58), woodWarm));
-    bSeat.position.y = 0.34;
+    bSeat.position.y = 0.30;
     bg.add(bSeat);
     for (const bx of [-0.78, 0.78]) {
-      const bl = sh(new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.34, 0.48), woodDark));
-      bl.position.set(bx, 0.17, 0);
+      const bl = sh(new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.30, 0.48), woodDark));
+      bl.position.set(bx, 0.15, 0);
       bg.add(bl);
     }
     this.scene.add(bg);
   }
 
-  _makeAlphaInstanced(geo, map, count, castShadow = true) {
-    const mat = new THREE.MeshLambertMaterial({ map, alphaTest: 0.42, side: THREE.DoubleSide });
+  _makeAlphaInstanced(geo, map, count, castShadow = true, side = THREE.DoubleSide) {
+    const mat = new THREE.MeshLambertMaterial({ map, alphaTest: 0.42, side });
     const mesh = new THREE.InstancedMesh(geo, mat, count);
     mesh.castShadow = castShadow;
     mesh.receiveShadow = true;
@@ -762,7 +869,7 @@ export class EngawaRenderer3D {
         depthPacking: THREE.RGBADepthPacking,
         map,
         alphaTest: 0.42,
-        side: THREE.DoubleSide,
+        side,
       });
     }
     return mesh;
@@ -777,15 +884,15 @@ export class EngawaRenderer3D {
 
     const treeGeo = this._applyDomeNormals(new THREE.PlaneGeometry(2.6, 2.8).translate(0, 1.34, 0));
     const shrubGeo = this._applyDomeNormals(new THREE.PlaneGeometry(1.18, 1.02).translate(0, 0.46, 0));
-    const tuftGeo = this._applyDomeNormals(this._makeCrossedVerticalGeo(0.84, 0.50, -0.03));
+    const tuftGeo = this._makeCrossedVerticalGeo(0.84, 0.50, -0.03);
 
     this.oakMesh = this._makeAlphaInstanced(treeGeo, pack.oak, 40, true);
     this.pineMesh = this._makeAlphaInstanced(treeGeo, pack.pine, 40, true);
     this.fruitMesh = this._makeAlphaInstanced(treeGeo, pack.fruit, 20, true);
     this.shrubMesh = this._makeAlphaInstanced(shrubGeo, pack.shrub, 40, true);
-    this.grassMesh = this._makeAlphaInstanced(tuftGeo, pack.grass, 240, false);
+    this.grassMesh = this._makeAlphaInstanced(tuftGeo, pack.grass, 240, false, THREE.FrontSide);
 
-    // Carefully composed seaside framing: trees frame back ridge & outer flanks, never blocking engawa or sea!
+    // Carefully composed seaside framing: trees frame back ridge & outer flanks, synced to YARD_OBSTACLES
     this.floraBillboards = {
       oak: [
         [-8.2, -5.8, 1.15], [-4.8, -8.2, 1.30], [0.8, -8.4, 1.25], [6.4, -6.5, 1.22],
@@ -799,9 +906,9 @@ export class EngawaRenderer3D {
         [2.6, -5.2, 1.02], [6.2, -1.8, 0.96], [-8.4, 1.8, 0.95],
       ].map(([x, z, sc]) => ({ x, y: terrainHeightAt(x, z) - 0.06, z, sx: sc * 0.96, sy: sc * 0.94, sz: sc * 0.96 })),
       shrub: [
-        [3.6, -2.2, 0.95], [4.5, -2.6, 0.85], [2.8, -1.9, 0.80], [5.2, -1.4, 0.88],
-        [-7.1, -0.4, 0.92], [-6.8, -2.8, 0.86], [-0.4, -5.4, 0.90], [1.4, -5.1, 0.82],
-        [-5.2, 3.6, 0.84], [6.4, 2.8, 0.80],
+        [4.4, -3.5, 0.95], [5.6, -2.7, 0.85], [3.0, -4.4, 0.82], [6.5, -0.8, 0.88],
+        [-7.3, -0.4, 0.92], [-7.0, -2.8, 0.86], [-0.2, -5.6, 0.90], [1.6, -5.3, 0.82],
+        [-5.5, 3.6, 0.84], [6.6, 2.9, 0.80],
       ].map(([x, z, sc]) => ({ x, y: terrainHeightAt(x, z) - 0.04, z, sx: sc, sy: sc * 0.92, sz: sc })),
     };
 
@@ -814,10 +921,11 @@ export class EngawaRenderer3D {
       const gz = Math.sin(a) * r * 0.85 - 1.2;
       const gh = terrainHeightAt(gx, gz);
       if (gh < 0.72) continue;
-      // Keep cottage footprint & immediate table center clean
-      if (gx > -6.4 && gx < -0.9 && gz > -5.1 && gz < -1.1) continue;
-      if (Math.hypot(gx - 0.2, gz - 1.1) < 1.35) continue;
-      if (Math.hypot(gx - 4.4, gz - 1.6) < 1.25) continue;
+      // Keep cottage footprint, tea table, campfire & bench clean
+      if (gx > -6.8 && gx < -0.5 && gz > -6.1 && gz < -0.9) continue;
+      if (Math.hypot(gx - TABLE_POS.x, gz - TABLE_POS.z) < 1.35) continue;
+      if (Math.hypot(gx - FIRE_POS.x, gz - FIRE_POS.z) < 1.25) continue;
+      if (Math.hypot(gx + 3.35, gz - 4.25) < 1.35) continue;
       const sc = 0.72 + ((k * 37) % 11) * 0.045;
       dummy.position.set(gx, gh - 0.03, gz);
       dummy.rotation.set(0, k * 0.7, 0);
@@ -1032,11 +1140,25 @@ export class EngawaRenderer3D {
     this.fog.density = weather === 2 ? 0.0115 : 0.0076;
     this.skyMesh.position.copy(this.camera.position);
 
-    // Shoji warm lamp glow & lantern at dusk/night
+    // Shoji warm lamp glow, andon interior light & lantern at dusk/night
     const lamp = Math.min(1, night * 1.1 + twilight * 0.55);
     this.shojiMat.color.setRGB(0.96 - (1 - lamp) * 0.02, 0.92 - lamp * 0.10, 0.82 - lamp * 0.32);
     this.lanternMat.color.setRGB(1.0, 0.84 - (1 - lamp) * 0.04, 0.44 + (1 - lamp) * 0.28);
-    this.shojiLight.intensity = lamp * 2.2;
+    if (this.andonMat) {
+      this.andonMat.color.setRGB(1.0, 0.88 - lamp * 0.08, 0.58 - lamp * 0.20);
+    }
+    this.shojiLight.intensity = snap.allAsleep ? 1.65 : (0.45 + lamp * 1.85);
+
+    // Toggle daytime folded futons vs. laid-out nighttime futons
+    if (this.foldedFutonGroup) {
+      this.foldedFutonGroup.visible = !snap.residents.some((rr) => rr.asleep || (rr.targetSpot && rr.targetSpot.startsWith('bed_')));
+    }
+    if (Array.isArray(this.bedFutons)) {
+      for (let i = 0; i < 3; i++) {
+        const rr = snap.residents[i];
+        this.bedFutons[i].visible = Boolean(rr && (rr.asleep || rr.targetSpot === `bed_${i}`));
+      }
+    }
 
     // Wind chime gentle swing
     const amp = snap.chimeRingTimer > 0 ? 0.38 : weather === 2 ? 0.16 : 0.07;
@@ -1062,7 +1184,7 @@ export class EngawaRenderer3D {
     // Campfire flame, smoke & warm light
     const fireOn = snap.fireLit;
     this.flameMesh.visible = fireOn;
-    this.fireLight.position.set(4.4, terrainHeightAt(4.4, 1.6) + 0.9, 1.6);
+    this.fireLight.position.set(FIRE_POS.x, terrainHeightAt(FIRE_POS.x, FIRE_POS.z) + 0.9, FIRE_POS.z);
     this.fireLight.intensity = fireOn ? (2.6 + Math.sin(timeSec * 12) * 0.45) * (0.45 + night * 0.75) : 0;
     if (fireOn) {
       this.flameMesh.lookAt(this.camera.position.x, this.flameMesh.position.y, this.camera.position.z);
@@ -1080,7 +1202,7 @@ export class EngawaRenderer3D {
       sm.lookAt(this.camera.position);
     }
 
-    // 3 Residents
+    // 3 Residents (6-frame sheets including sleep pose)
     this.speakerHalo.visible = false;
     for (let i = 0; i < 3; i++) {
       const r = snap.residents[i];
@@ -1090,23 +1212,33 @@ export class EngawaRenderer3D {
         node.mat.map = tex; node.mat.needsUpdate = true;
         node.depthMat.map = tex; node.depthMat.needsUpdate = true;
       }
-      const frame = r.pose === 'sip' ? 4
-        : r.pose === 'sit' ? 3
-          : r.pose === 'walk' ? ((Math.floor(r.walkPhase) % 2) + 1)
-            : (r.pose === 'lookup' ? 0 : (Math.floor(r.walkPhase * 0.5) % 2 === 0 ? 0 : 1));
-      tex.offset.set(frame * 0.2, 0);
+      const frame = r.pose === 'sleep' ? 5
+        : r.pose === 'sip' ? 4
+          : r.pose === 'sit' ? 3
+            : r.pose === 'walk' ? ((Math.floor(r.walkPhase) % 2) + 1)
+              : (r.pose === 'lookup' ? 0 : (Math.floor(r.walkPhase * 0.5) % 2 === 0 ? 0 : 1));
+      tex.offset.set(frame / 6, 0);
 
       const targetGeo = r.dirX >= 0 ? this.agentGeoR : this.agentGeoL;
       if (node.mesh.geometry !== targetGeo) node.mesh.geometry = targetGeo;
       const sizeMul = r.ageBracket === 'child' ? 0.90 : r.ageBracket === 'youth' ? 1.04 : 1.12;
+      const isSleeping = r.pose === 'sleep';
       const bob = r.pose === 'walk' ? Math.abs(Math.sin(r.walkPhase * 1.5)) * 0.055 : 0;
       node.mesh.position.set(r.x, r.y + bob, r.z);
-      node.mesh.scale.setScalar(sizeMul);
+      if (isSleeping) {
+        const breath = 0.90 + Math.sin(timeSec * 1.35 + i * 1.8) * 0.02;
+        node.mesh.scale.set(sizeMul * 0.90, sizeMul * breath, sizeMul * 0.90);
+        node.shadow.visible = false;
+      } else {
+        node.mesh.scale.setScalar(sizeMul);
+        node.shadow.visible = true;
+        const shY = (r.zone === 'engawa' || r.zone === 'inside') ? COTTAGE_Y + 0.455 : terrainHeightAt(r.x, r.z) + 0.03;
+        node.shadow.position.set(r.x, shY, r.z);
+        node.shadow.scale.setScalar(sizeMul * 0.92);
+      }
       node.mesh.rotation.set(0, Math.atan2(this.camera.position.x - r.x, this.camera.position.z - r.z), 0);
-      node.shadow.position.set(r.x, terrainHeightAt(r.x, r.z) + (r.y - terrainHeightAt(r.x, r.z) > 0.25 ? 0.455 : 0.03), r.z);
-      node.shadow.scale.setScalar(sizeMul * 0.92);
 
-      if (r.speaking) {
+      if (r.speaking && !isSleeping) {
         this.speakerHalo.visible = true;
         this.speakerHalo.position.set(r.x, node.shadow.position.y + 0.015, r.z);
       }
@@ -1178,6 +1310,27 @@ export class EngawaRenderer3D {
       ctx.strokeStyle = rp.color;
       ctx.lineWidth = 2;
       ctx.beginPath(); ctx.arc(p[0], p[1], 12 + frac * 58, 0, Math.PI * 2); ctx.stroke();
+      ctx.restore();
+    }
+
+    // Gentle rising zZz glyphs above sleeping residents
+    for (let i = 0; i < snap.residents.length; i++) {
+      const r = snap.residents[i];
+      if (!r || r.pose !== 'sleep') continue;
+      const p = this.projectToScreen(r.x + 0.12, r.y + 0.95, r.z);
+      if (!p) continue;
+      ctx.save();
+      ctx.font = 'italic 600 12px Georgia, serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      for (let k = 0; k < 2; k++) {
+        const cyc = ((timeSec + i * 1.15 + k * 1.8) % 3.6) / 3.6;
+        const alpha = Math.sin(cyc * Math.PI) * 0.82;
+        const zx = p[0] + cyc * 14 + Math.sin(cyc * Math.PI * 2) * 3;
+        const zy = p[1] - cyc * 28 - k * 4;
+        ctx.fillStyle = `rgba(255, 248, 224, ${alpha.toFixed(3)})`;
+        ctx.fillText(k === 0 ? 'z' : 'Z', zx, zy);
+      }
       ctx.restore();
     }
 
