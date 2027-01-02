@@ -1,7 +1,8 @@
-// ENGAWA v0.1 — Autonomous 3-Person Triadic Conversation Director & Hybrid BYOK Engine
-// Zero forbidden jargon. Hardened Japanese tail grammar & child-safe kanji rewriting.
+// ENGAWA v0.3 — Autonomous 3-Person Triadic Conversation Director & Hybrid BYOK Engine
+// Zero forbidden jargon. Hybrid mini-dramas + dynamic beat-chaining + asymmetric silences/pacing.
 
-import { ARCHETYPES, EVENT_IDS, RiverbedState, SEASON_NAMES, WEATHER_NAMES } from './riverbed.js';
+import { EVENT_IDS, SEASON_NAMES } from './riverbed.js';
+import { composeOfflineRichScene } from './scenes_offline.js';
 
 export const FORBIDDEN_TERMS = [
   '川底', 'L0', 'L1', 'L2', 'L3', 'SRP', 'DeltaNet', 'WASM', 'gut_tone', 'OU過程',
@@ -26,6 +27,14 @@ export const CHILD_WORD_MAP = [
   ['今日', 'きょう'], ['昨日', 'きのう'], ['本当', 'ほんと'],
   ['大丈夫', 'だいじょうぶ'], ['少し', 'すこし'], ['寒い', 'さむい'],
   ['暖かい', 'あたたかい'], ['温かい', 'あたたかい'], ['嬉しい', 'うれしい'],
+  ['洗濯', 'せんたく'], ['結論', 'こたえ'], ['反対', 'はんたい'],
+  ['相手', 'あいて'], ['自慢', 'じまん'], ['確認', 'たしかめ'],
+  ['手順', 'じゅんばん'], ['予定', 'よてい'], ['買い物', 'かいもの'],
+  ['急須', 'きゅうす'], ['道具', 'どうぐ'], ['素朴', 'そぼく'],
+  ['曖昧', 'あいまい'], ['正直', 'しょうじき'], ['現実', 'ほんとう'],
+  ['湿っぽ', 'しめっぽ'], ['履物', 'はきもの'], ['戸棚', 'とだな'],
+  ['湯呑み', 'ゆのみ'], ['最後', 'さいご'], ['普通', 'ふつう'],
+  ['順番', 'じゅんばん'], ['片付', 'かたづ'], ['遅く', 'おそく'],
 ];
 
 export function sanitizeJargon(text) {
@@ -93,7 +102,7 @@ export function tailForProfile(profile, seed = 0) {
   return pool[Math.abs(seed | 0) % pool.length];
 }
 
-// Hardened Japanese tail attachment guard (carries over DRIFT v0.3.2 fixes including そう/い/verbs)
+// Hardened Japanese tail attachment guard (carries over DRIFT v0.3.2 fixes including そう/い/verbs/かも)
 export function cleanJoinVoice(body, tail) {
   const b = String(body || '').trim().replace(/[。、！？」]+$/g, '');
   if (!b) return tail;
@@ -116,210 +125,94 @@ export function cleanJoinVoice(body, tail) {
   return `${b}${tail}`;
 }
 
-function polishLine(resident, body, seed = 0, useTail = true) {
-  const prof = voiceProfile(resident.age, resident.sex);
-  const raw = useTail ? cleanJoinVoice(body, tailForProfile(prof, seed)) : `${String(body).replace(/[。！]+$/g, '')}。`;
-  return sanitizeJargon(applyChildSafe(raw, resident.age));
-}
-
-function pick(arr, seed) {
-  return arr[Math.abs(seed | 0) % arr.length];
-}
-
-function selectRoleOrder(world, triggerKind) {
-  const p = [
-    triggerKind === 'offering_tea' ? 0.8 : triggerKind === 'offering_memo' ? 0.6 : 0.2,
-    triggerKind === 'daily_word' ? 0.9 : triggerKind === 'offering_chime' ? 0.7 : 0.2,
-    triggerKind === 'offering_weather' ? 0.8 : 0.3,
-    triggerKind === 'atmosphere' ? 0.8 : 0.2,
-  ];
-  const scores = world.residents.map((r) => {
-    const arch = ARCHETYPES.find((a) => a.key === r.archetypeKey) || ARCHETYPES[0];
-    const S = r.riverbed.evaluate(world.epoch);
-    const z = RiverbedState.computeResponse(S, p, arch.bedrock);
-    let score = arch.talkWeight * 0.45 + z[2] * 0.35 + z[1] * 0.2 + (world.rng() - 0.5) * 0.45;
-    if (triggerKind === 'daily_word' || triggerKind === 'offering_memo') {
-      if (r.archetypeKey === 'curious' || r.archetypeKey === 'dreamer') score += 0.38;
+function _polishRichScene(world, scene) {
+  const turns = (scene.turns || []).map((t) => {
+    if (t.speakerIdx < 0) {
+      return {
+        speakerIdx: -1,
+        text: '……',
+        pauseBefore: Math.max(0.6, Math.min(6.0, Number(t.pauseBefore) || 3.4)),
+        pace: 'slow',
+        poseHint: 'sit',
+        emotion: 'calm',
+        whisper: true,
+      };
     }
-    if (triggerKind === 'offering_tea' || triggerKind === 'offering_weather') {
-      if (r.archetypeKey === 'caring' || r.archetypeKey === 'calm') score += 0.36;
-    }
-    if (r.archetypeKey === 'quiet') score -= 0.28;
-    return { idx: r.idx, score };
-  });
-  scores.sort((a, b) => b.score - a.score);
-  return scores.map((s) => s.idx);
-}
-
-function reactionByArch(archKey, topicWord, kind, seed) {
-  if (kind === 'daily_word') {
-    const map = {
-      calm: [`波の音と並んで聞くと、${topicWord}も悪くない`, `そういう話が聞こえる日って、なんだか落ち着く`],
-      curious: [`ほんと？ もう少しその${topicWord}のこと、知りたい`, `${topicWord}って名前だけでも、気になってくる`],
-      quiet: [`……${topicWord}、か`, `ふうん。ちょっと覚えておく`],
-      caring: [`みんなが好きそうな話だね。${topicWord}、いいね`, `お茶でも飲みながら聞きたい${topicWord}の話だ`],
-      dreamer: [`${topicWord}って言葉、遠くの海と似合う`, `その先にはきっと、まだ見ぬ景色がある`],
-      breezy: [`へえ、${topicWord}ね。縁側にも風で届いたみたい`, `まあ、のんびり${topicWord}の話でもしよう`],
+    const idx = Math.max(0, Math.min(2, Math.trunc(Number(t.speakerIdx) || 0)));
+    const r = world.residents[idx] || world.residents[0];
+    const clean = sanitizeJargon(applyChildSafe(String(t.text || '').trim(), r.age));
+    return {
+      speakerIdx: idx,
+      text: clean,
+      pauseBefore: Math.max(0, Math.min(4.0, Number(t.pauseBefore) || 0.55)),
+      pace: ['quick', 'normal', 'slow'].includes(t.pace) ? t.pace : 'normal',
+      poseHint: ['idle', 'sit', 'sip', 'lookup', 'sleep'].includes(t.poseHint) ? t.poseHint : 'sit',
+      emotion: ['warm', 'calm', 'curious', 'smile', 'uneasy', 'shy'].includes(t.emotion) ? t.emotion : 'calm',
+      whisper: Boolean(t.whisper),
     };
-    return pick(map[archKey] || map.calm, seed);
-  }
-  const gen = {
-    calm: ['うん、ちょうどいい間合い', 'この静けさも好き'],
-    curious: ['へえ、もっと聞いてみたい', '次はどうなるんだろう'],
-    quiet: ['……そうだな', '悪くない'],
-    caring: ['無理しないでゆっくりしよう', 'あったかくしてようね'],
-    dreamer: ['雲の形もちょっと変わった気がする', 'まるで物語の一ページみたい'],
-    breezy: ['まあ、そんな日もあるさ', '肩の力が抜ける'],
-  };
-  return pick(gen[archKey] || gen.calm, seed);
-}
+  }).filter((t) => t.speakerIdx < 0 || t.text.length > 0);
 
-export function composeOfflineScene(world, trigger = { kind: 'atmosphere' }, topicObj = null) {
-  const order = selectRoleOrder(world, trigger.kind);
-  const [iA, iB, iC] = order;
-  const rA = world.residents[iA];
-  const rB = world.residents[iB];
-  const rC = world.residents[iC];
-  const seed = Math.floor(world.rng() * 10000);
-  const sea = SEASON_NAMES[world.season] || '春';
-  const ph = world.getTimePhase();
-  const wx = WEATHER_NAMES[world.weather] || '晴れ';
-
-  const turns = [];
-  let topicLabel = '';
-  let eventId = EVENT_IDS.warm_agreement;
-
-  if (trigger.kind === 'daily_word' && topicObj && topicObj.word) {
-    const w = topicObj.word;
-    topicLabel = w;
-    eventId = EVENT_IDS.news_spark;
-    const openers = {
-      sky: [`ラジオで「${w}」って言葉が流れてたよ`, `海の向こうは今、「${w}」が話題みたい`],
-      food: [`町の方では「${w}」がはやってるってさ`, `さっきの風便りで「${w}」の話を聞いた`],
-      art: [`町で「${w}」の話がにぎわってるらしい`, `「${w}」って、なんだか絵になりそう`],
-      science: [`遠くの便りに「${w}」ってあったよ`, `「${w}」の話を聞いて、ちょっと空を見上げた`],
-      town: [`向こうの町で「${w}」のことを話してた`, `今度もし出かけたら「${w}」を見てみたい`],
-      daily: [`今日聞いた言葉だけど、「${w}」っていい響き`, `さっきふと「${w}」って言葉を思い出した`],
-    };
-    const closers = {
-      sky: ['この縁側からも、少し見えるかな', '今度ゆっくり空を眺めてみよう'],
-      food: ['ここにも一つあったら嬉しい', 'なんだかお腹がすいてきた'],
-      art: ['今度、波の合間に思い出してみよう', 'それぞれの見え方がありそう'],
-      science: ['知らないことってまだ多い', '海も空も広いもんだ'],
-      town: ['まあ、ここは静かでそれがいい', 'いつか話だけ聞きに行ってみたい'],
-      daily: ['また気が向いたら話そう', 'こうしてしゃべるのもいい時間'],
-    };
-    turns.push({ speakerIdx: iA, text: polishLine(rA, pick(openers[topicObj.tag] || openers.daily, seed), seed, true), poseHint: 'idle', emotion: 'curious' });
-    turns.push({ speakerIdx: iB, text: polishLine(rB, reactionByArch(rB.archetypeKey, w, 'daily_word', seed + 1), seed + 1, true), poseHint: 'idle', emotion: 'warm' });
-    turns.push({ speakerIdx: iC, text: polishLine(rC, reactionByArch(rC.archetypeKey, w, 'daily_word', seed + 2), seed + 2, rC.archetypeKey !== 'quiet'), poseHint: 'lookup', emotion: 'calm' });
-    if (seed % 2 === 0) {
-      turns.push({ speakerIdx: iA, text: polishLine(rA, pick(closers[topicObj.tag] || closers.daily, seed + 3), seed + 3, true), poseHint: 'idle', emotion: 'smile' });
-    }
-    world.pushMemory('news', `「${w}」の話をした`);
-  } else if (trigger.kind === 'offering_tea') {
-    topicLabel = 'お茶';
-    eventId = EVENT_IDS.tea_shared;
-    turns.push({ speakerIdx: iA, text: polishLine(rA, pick(['あ、テーブルにお茶が置いてある', 'いい香り。誰かが温かいお茶を淹れてくれたみたい'], seed), seed, true), poseHint: 'sip', emotion: 'warm' });
-    turns.push({ speakerIdx: iB, text: polishLine(rB, pick(['湯気がやわらかくてほっとする', `${sea}の風に、このお茶がよく合う`], seed + 1), seed + 1, true), poseHint: 'sip', emotion: 'smile' });
-    turns.push({ speakerIdx: iC, text: polishLine(rC, pick(['……ちょうど一息つきたかった', 'ゆっくり冷めないうちにいただこう'], seed + 2), seed + 2, rC.archetypeKey !== 'quiet'), poseHint: 'sip', emotion: 'calm' });
-    turns.push({ speakerIdx: iB, text: polishLine(rB, pick(['みんなで飲むとおいしく感じる', 'おかわりは急がなくていい'], seed + 3), seed + 3, true), poseHint: 'sit', emotion: 'warm' });
-  } else if (trigger.kind === 'offering_chime') {
-    topicLabel = '風鈴';
-    eventId = EVENT_IDS.wind_chime;
-    turns.push({ speakerIdx: iA, text: polishLine(rA, pick(['……今、風鈴が鳴ったね', '軒先の音がすごく澄んでる'], seed), seed, true), poseHint: 'lookup', emotion: 'calm' });
-    turns.push({ speakerIdx: iB, text: polishLine(rB, pick([`海からの${sea}風が通った合図`, 'ガラスの揺れる音、いつ聞いてもいい'], seed + 1), seed + 1, true), poseHint: 'lookup', emotion: 'warm' });
-    turns.push({ speakerIdx: iC, text: polishLine(rC, pick(['……いい音だ', 'もう一回だけ、風にまかせて鳴らないかな'], seed + 2), seed + 2, rC.archetypeKey !== 'quiet'), poseHint: 'lookup', emotion: 'calm' });
-  } else if (trigger.kind === 'offering_weather') {
-    topicLabel = wx;
-    eventId = world.weather === 2 ? EVENT_IDS.rain_shelter : EVENT_IDS.sunset_watch;
-    if (world.weather === 2) {
-      turns.push({ speakerIdx: iA, text: polishLine(rA, 'ぽつりと来たね。縁側に入ろう', seed, true), poseHint: 'sit', emotion: 'calm' });
-      turns.push({ speakerIdx: iB, text: polishLine(rB, '屋根から落ちる雨の音、意外と心地いい', seed + 1, true), poseHint: 'sit', emotion: 'warm' });
-      turns.push({ speakerIdx: iC, text: polishLine(rC, rC.archetypeKey === 'quiet' ? '……雨宿りも悪くない' : '雨上がりの海、きれいになりそう', seed + 2, rC.archetypeKey !== 'quiet'), poseHint: 'lookup', emotion: 'calm' });
-    } else if (world.weather === 3) {
-      turns.push({ speakerIdx: iA, text: polishLine(rA, '風がぴたりと凪いだね。空の色がやわらかい', seed, true), poseHint: 'lookup', emotion: 'calm' });
-      turns.push({ speakerIdx: iB, text: polishLine(rB, '海面まで茜色に映ってる', seed + 1, true), poseHint: 'sit', emotion: 'warm' });
-      turns.push({ speakerIdx: iC, text: polishLine(rC, '……しばらくこのまま眺めてよう', seed + 2, false), poseHint: 'sit', emotion: 'calm' });
-    } else {
-      turns.push({ speakerIdx: iA, text: polishLine(rA, `空が${wx}に変わったよ`, seed, true), poseHint: 'lookup', emotion: 'curious' });
-      turns.push({ speakerIdx: iB, text: polishLine(rB, '風が入れ替わる匂いがする', seed + 1, true), poseHint: 'idle', emotion: 'warm' });
-      turns.push({ speakerIdx: iC, text: polishLine(rC, reactionByArch(rC.archetypeKey, wx, 'gen', seed + 2), seed + 2, rC.archetypeKey !== 'quiet'), poseHint: 'idle', emotion: 'calm' });
-    }
-  } else if (trigger.kind === 'offering_memo' && trigger.memo) {
-    const memo = String(trigger.memo).trim();
-    topicLabel = memo;
-    eventId = EVENT_IDS.memo_read;
-    world.memoRead = true;
-    turns.push({ speakerIdx: iA, text: polishLine(rA, `あ、机に小さなメモがある。「${memo}」だって`, seed, false), poseHint: 'sit', emotion: 'curious' });
-    turns.push({ speakerIdx: iB, text: polishLine(rB, pick([`「${memo}」かあ。誰の落書きだろう`, `なんだか気になる一言。${memo}、ね`], seed + 1), seed + 1, false), poseHint: 'sit', emotion: 'warm' });
-    turns.push({ speakerIdx: iC, text: polishLine(rC, pick(['……ちょっと好きかも、その言葉', '潮風と一緒に覚えとく'], seed + 2), seed + 2, false), poseHint: 'lookup', emotion: 'smile' });
-    turns.push({ speakerIdx: iA, text: polishLine(rA, 'お返事じゃなくて、ここで少し話しておこう', seed + 3, true), poseHint: 'sit', emotion: 'warm' });
-  } else if (trigger.kind === 'goodnight') {
-    topicLabel = 'おやすみ';
-    eventId = EVENT_IDS.quiet_silence;
-    turns.push({ speakerIdx: iA, text: polishLine(rA, 'そろそろ遅いし、布団を敷こうか', seed, false), poseHint: 'idle', emotion: 'calm' });
-    turns.push({ speakerIdx: iB, text: polishLine(rB, '波の音が子守唄みたいだね', seed + 1, false), poseHint: 'idle', emotion: 'warm' });
-    turns.push({ speakerIdx: iC, text: polishLine(rC, '……おやすみ。また明日', seed + 2, false), poseHint: 'idle', emotion: 'calm' });
-  } else if (trigger.kind === 'morning_wake') {
-    topicLabel = 'おはよう';
-    eventId = EVENT_IDS.morning_sun;
-    turns.push({ speakerIdx: iA, text: polishLine(rA, 'おはよう。よく眠れたかな', seed, false), poseHint: 'idle', emotion: 'warm' });
-    turns.push({ speakerIdx: iB, text: polishLine(rB, '朝の潮風が気持ちいいね', seed + 1, false), poseHint: 'lookup', emotion: 'smile' });
-    turns.push({ speakerIdx: iC, text: polishLine(rC, '……ん、今日もいい日になりそう', seed + 2, rC.archetypeKey !== 'quiet'), poseHint: 'idle', emotion: 'calm' });
-  } else if (trigger.kind === 'sleep_mumble') {
-    topicLabel = trigger.hint || '寝言';
-    eventId = EVENT_IDS.quiet_silence;
-    const line = trigger.hint === '風鈴'
-      ? '……ん……風鈴……かな……'
-      : pick(['……すぅ……', '……ん……波のおと……', '……ふぁ……あったかい……'], seed);
-    turns.push({ speakerIdx: iA, text: sanitizeJargon(applyChildSafe(line, rA.age)), poseHint: 'sleep', emotion: 'calm' });
-  } else if (trigger.kind === 'memory_callback' && world.memories.length > 0) {
-    const mem = world.memories[Math.floor(world.rng() * Math.min(4, world.memories.length))];
-    topicLabel = mem.label;
-    eventId = EVENT_IDS.quiet_silence;
-    turns.push({ speakerIdx: iA, text: polishLine(rA, `そういえば前に、${mem.label}ってあったよね`, seed, false), poseHint: 'sit', emotion: 'calm' });
-    turns.push({ speakerIdx: iB, text: polishLine(rB, 'ああ、覚えてる。不思議と残ってる', seed + 1, true), poseHint: 'sit', emotion: 'warm' });
-    turns.push({ speakerIdx: iC, text: polishLine(rC, `こういう縁側って、小さなことを覚えてる`, seed + 2, true), poseHint: 'lookup', emotion: 'calm' });
-  } else {
-    // Atmosphere & triadic banter tailored to time of day
-    eventId = ph.night > 0.5 ? EVENT_IDS.night_fire : ph.twilight > 0.5 ? EVENT_IDS.sunset_watch : EVENT_IDS.sea_breeze;
-    if (ph.night > 0.5) {
-      turns.push({ speakerIdx: iA, text: polishLine(rA, '焚き火がぱちって鳴った。星もよく見える', seed, true), poseHint: 'sit', emotion: 'warm' });
-      turns.push({ speakerIdx: iB, text: polishLine(rB, '昼より波の音が近く聞こえる気がする', seed + 1, true), poseHint: 'lookup', emotion: 'calm' });
-      turns.push({ speakerIdx: iC, text: polishLine(rC, '……このくらい静かな夜、嫌いじゃない', seed + 2, false), poseHint: 'sit', emotion: 'calm' });
-    } else if (ph.twilight > 0.5) {
-      turns.push({ speakerIdx: iA, text: polishLine(rA, '空がだいぶ橙色になってきた', seed, true), poseHint: 'lookup', emotion: 'warm' });
-      turns.push({ speakerIdx: iB, text: polishLine(rB, 'もうすぐ障子に明かりがともる頃', seed + 1, true), poseHint: 'sit', emotion: 'calm' });
-      turns.push({ speakerIdx: iC, text: polishLine(rC, reactionByArch(rC.archetypeKey, '夕暮れ', 'gen', seed + 2), seed + 2, rC.archetypeKey !== 'quiet'), poseHint: 'lookup', emotion: 'calm' });
-    } else {
-      turns.push({ speakerIdx: iA, text: polishLine(rA, `今日もいい${sea}の${ph.label}。${rC.name}もゆっくりしてる`, seed, true), poseHint: 'idle', emotion: 'warm' });
-      turns.push({ speakerIdx: iC, text: polishLine(rC, 'ん、日だまりがちょうどいい', seed + 1, true), poseHint: 'sit', emotion: 'calm' });
-      turns.push({ speakerIdx: iB, text: polishLine(rB, '潮の匂いが今日は少し甘い気がする', seed + 2, true), poseHint: 'lookup', emotion: 'smile' });
-    }
-  }
+  const relUp = scene.relationUpdate
+    ? {
+        tensionDelta: Number(scene.relationUpdate.tensionDelta) || 0,
+        note: sanitizeJargon(String(scene.relationUpdate.note || '').trim().slice(0, 48)),
+        pair: Array.isArray(scene.relationUpdate.pair) ? scene.relationUpdate.pair.slice(0, 2) : null,
+        unresolvedThread: scene.relationUpdate.unresolvedThread || null,
+      }
+    : null;
 
   return {
-    source: 'offline-riverbed',
-    topic: topicLabel,
-    eventId,
-    turns: turns.slice(0, 5),
+    source: scene.source || 'offline-drama',
+    dramaId: scene.dramaId || '',
+    topic: sanitizeJargon(String(scene.topic || '')),
+    eventId: scene.eventId ?? EVENT_IDS.warm_agreement,
+    turns: turns.slice(0, 9),
+    relationUpdate: relUp,
   };
+}
+
+export function composeOfflineScene(world, trigger = { kind: 'atmosphere' }, topicObj = null, recentDramaIds = []) {
+  const raw = composeOfflineRichScene(world, trigger, topicObj, recentDramaIds);
+  return _polishRichScene(world, raw);
+}
+
+function _holdDurationForTurn(turn) {
+  const len = (turn.text || '').length;
+  if (turn.pace === 'quick') {
+    return Math.max(1.5, Math.min(2.4, 1.2 + len * 0.055));
+  }
+  if (turn.pace === 'slow') {
+    return Math.max(4.8, Math.min(6.8, 3.6 + len * 0.095));
+  }
+  return Math.max(3.3, Math.min(5.4, 2.3 + len * 0.085));
 }
 
 export class EngawaConversationDirector {
   constructor(topicBank, opts = {}) {
     this.topicBank = topicBank;
     this.onTurn = opts.onTurn || (() => {});
+    this.onSilence = opts.onSilence || (() => {});
     this.onSceneComplete = opts.onSceneComplete || (() => {});
     this.queue = [];
+    this.pendingTurn = null;
+    this.pauseWaitTimer = 0;
     this.turnTimer = 0;
-    this.pauseTimer = 2.0; // first scene begins gently 2 seconds after landing
+    this.pauseTimer = 2.0;
     this.recentWords = [];
-    this.history = []; // last 36 lines { speakerName, speakerIdx, text, tag, timeLabel }
+    this.recentDramaIds = [];
+    this.history = []; // last 36 lines
     this.fetching = false;
+    this.prefetchedScene = null;
+    this.prefetchPromise = null;
+    this.offeringSeq = 0;
     this.sceneCount = 0;
-    this.lastSceneSource = 'offline-riverbed';
+    this.apiSceneCounter = 0;
+    this.lastWasNews = false;
+    this.lastSceneSource = 'offline-drama';
     this.activeSceneTopic = '';
+    this.activeSceneDramaId = '';
+    this.activeRelationUpdate = null;
+    this.lastEmittedEntry = null;
   }
 
   restoreHistory(lines) {
@@ -329,120 +222,280 @@ export class EngawaConversationDirector {
   }
 
   interruptForOffering() {
+    this.offeringSeq += 1;
     this.queue.length = 0;
+    this.pendingTurn = null;
+    this.pauseWaitTimer = 0;
+    this.prefetchedScene = null;
+    this.activeRelationUpdate = null;
+    this.activeSceneDramaId = '';
     this.turnTimer = 0;
-    this.pauseTimer = Math.min(this.pauseTimer, 1.15);
+    this.pauseTimer = Math.min(this.pauseTimer, 1.0);
+  }
+
+  _rememberDrama(dramaId) {
+    if (!dramaId) return;
+    this.recentDramaIds.unshift(dramaId);
+    if (this.recentDramaIds.length > 12) this.recentDramaIds.length = 12;
   }
 
   _chooseNextTrigger(world) {
     if (world.pendingTrigger) {
       const tr = world.pendingTrigger;
       world.pendingTrigger = null;
+      this.lastWasNews = false;
       return tr;
     }
     if (world.isAllAsleep()) {
+      this.lastWasNews = false;
       return { kind: 'sleep_mumble' };
     }
     if (world.memoText && !world.memoRead && world.memoTimer > 4) {
+      this.lastWasNews = false;
       return { kind: 'offering_memo', memo: world.memoText };
     }
+
     this.sceneCount += 1;
+    const rel = world.relation || { stage: 'calm', tension: 0.1, scenesInStage: 0, unresolvedThreads: [] };
     const roll = world.rng();
-    if (this.sceneCount === 1 || roll < 0.48) {
+
+    // 1. Relation lifecycle priority
+    if (rel.stage === 'mending') {
+      this.lastWasNews = false;
+      return { kind: 'mending' };
+    }
+    if (rel.stage === 'rift' && (rel.scenesInStage || 0) < 2 && roll < 0.72) {
+      this.lastWasNews = false;
+      return { kind: 'rift' };
+    }
+    if (rel.stage === 'friction' && roll < 0.52) {
+      this.lastWasNews = false;
+      return { kind: 'friction' };
+    }
+
+    // 2. Aged unresolved thread callback
+    if (Array.isArray(rel.unresolvedThreads) && rel.unresolvedThreads.some((t) => (t.ageScenes || 0) >= 1) && roll < 0.30) {
+      const thread = world.consumeUnresolvedThread();
+      if (thread) {
+        this.lastWasNews = false;
+        return { kind: 'thread_callback', thread };
+      }
+    }
+
+    // 3. Occasional organic value friction while calm
+    if (rel.stage === 'calm' && this.sceneCount >= 2 && roll < 0.24) {
+      this.lastWasNews = false;
+      return { kind: 'friction' };
+    }
+
+    // 4. News capped ~30-35%, never back-to-back
+    if (!this.lastWasNews && roll < 0.56) {
       const topic = this.topicBank.pickTopic(world.season, this.recentWords, world.rng);
       if (topic && topic.word) {
         this.recentWords.unshift(topic.word);
         if (this.recentWords.length > 8) this.recentWords.length = 8;
+        this.lastWasNews = true;
         return { kind: 'daily_word', topic };
       }
     }
-    if (world.memories.length > 0 && roll < 0.68) {
-      return { kind: 'memory_callback' };
+
+    // 5. Everyday variety mix (solo monologue / duo + late join / memory / slice)
+    this.lastWasNews = false;
+    const vRoll = world.rng();
+    if (vRoll < 0.18) return { kind: 'solo_monologue' };
+    if (vRoll < 0.42) return { kind: 'duo_plus_late_join' };
+    if (world.memories.length > 0 && vRoll < 0.58) return { kind: 'memory_callback' };
+    return { kind: 'slice' };
+  }
+
+  _canUseOnline(world, tr, aiConfig) {
+    if (!aiConfig || !aiConfig.apiKey) return false;
+    if (typeof window === 'undefined' || !/^https?:$/.test(window.location.protocol)) return false;
+    if (world.isAllAsleep() || tr.kind === 'sleep_mumble' || tr.kind === 'solo_monologue') return false;
+    return true;
+  }
+
+  async _fetchOnlineScene(world, tr, topicObj, aiConfig) {
+    const ctrl = new AbortController();
+    const tid = setTimeout(() => ctrl.abort(), 11000);
+    try {
+      const snap = world.getSnapshot();
+      const rel = snap.relation || { stage: 'calm', riftPair: [0, 1], riftTopic: '', notes: [], unresolvedThreads: [] };
+      const pairNames = Array.isArray(rel.riftPair)
+        ? rel.riftPair.map((i) => snap.residents[i]?.name || '').filter(Boolean)
+        : [];
+      const res = await fetch('/api/scene', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: ctrl.signal,
+        body: JSON.stringify({
+          api_key: aiConfig.apiKey,
+          model: aiConfig.model || 'gemini-4-hydrogen',
+          scene_intent: tr.kind,
+          trigger: tr.kind,
+          topic_word: topicObj?.word || tr.memo || tr.thread?.topic || '',
+          topic_angle: topicObj?.angle || tr.thread?.angle || '',
+          topic_tag: topicObj?.tag || tr.thread?.tag || '',
+          season: snap.seasonName,
+          phase: snap.phaseLabel,
+          weather: snap.weatherName,
+          tea_active: snap.teaTimer > 2,
+          memo_text: snap.memoText || '',
+          recent_lines: this.history.slice(-8).map((h) => `${h.speakerName}「${h.text}」`),
+          relation: {
+            stage: rel.stage,
+            rift_pair_names: pairNames,
+            rift_topic: rel.riftTopic || '',
+            recent_notes: (rel.notes || []).slice(0, 4).map((n) => n.text),
+            unresolved_threads: (rel.unresolvedThreads || []).slice(0, 3).map((t) => t.topic),
+          },
+          residents: snap.residents.map((r) => ({
+            idx: r.idx,
+            name: r.name,
+            age: r.age,
+            sex: r.sex,
+            archetype: r.archetypeLabel,
+            persona_trait: r.personaTrait || '',
+            clash_tendency: r.clashTendency || '',
+            speech_habit: r.speechHabit || '',
+            pet_peeve: r.petPeeve || '',
+            mood: r.gutTone > 0.2 ? '穏やかで上機嫌' : r.gutTone < -0.2 ? '少しもの思い' : '落ち着いている',
+            drowsiness: r.drowsiness,
+            spot_area: r.spot || '',
+          })),
+        }),
+      });
+      if (!res.ok) return null;
+      const data = await res.json();
+      if (!Array.isArray(data.turns) || data.turns.length < 2) return null;
+      const turns = data.turns.slice(0, 9).map((t) => {
+        const rawIdx = Math.trunc(Number(t.speaker_idx));
+        if (rawIdx === -1) {
+          return {
+            speakerIdx: -1,
+            text: '……',
+            pauseBefore: Math.max(1.2, Math.min(5.2, Number(t.pause_before) || 3.2)),
+            pace: 'slow',
+            poseHint: 'sit',
+            emotion: 'calm',
+            whisper: true,
+          };
+        }
+        const idx = Math.max(0, Math.min(2, Number.isFinite(rawIdx) ? rawIdx : 0));
+        return {
+          speakerIdx: idx,
+          text: String(t.text || '').trim(),
+          pauseBefore: Math.max(0, Math.min(3.0, Number(t.pause_before) || 0.6)),
+          pace: ['quick', 'normal', 'slow'].includes(t.pace) ? t.pace : 'normal',
+          poseHint: ['idle', 'sit', 'sip', 'lookup'].includes(t.pose_hint) ? t.pose_hint : 'idle',
+          emotion: ['warm', 'calm', 'curious', 'smile', 'uneasy', 'shy'].includes(t.emotion) ? t.emotion : 'calm',
+          whisper: Boolean(t.whisper),
+        };
+      });
+      const td = Number(data.tension_delta);
+      const rawNote = String(data.relation_note || '').trim();
+      const rawThread = String(data.unresolved_thread || '').trim();
+      return _polishRichScene(world, {
+        source: data.source || 'gemini-byok',
+        dramaId: '',
+        topic: topicObj?.word || tr.memo || tr.thread?.topic || '',
+        eventId: td >= 0.12 ? EVENT_IDS.mild_disagree : td <= -0.15 ? EVENT_IDS.warm_agreement : EVENT_IDS.sea_breeze,
+        turns,
+        relationUpdate: (rawNote || rawThread || (Number.isFinite(td) && td !== 0)) ? {
+          tensionDelta: Number.isFinite(td) ? Math.max(-0.45, Math.min(0.45, td)) : 0,
+          note: rawNote,
+          pair: rel.riftPair,
+          unresolvedThread: rawThread ? {
+            topic: rawThread.slice(0, 22),
+            angle: `さっき言い残した「${rawThread.slice(0, 18)}」の話`,
+            speakerIdx: 0,
+            tag: 'daily',
+          } : null,
+        } : null,
+      });
+    } catch (_) {
+      return null;
+    } finally {
+      clearTimeout(tid);
     }
-    return { kind: 'atmosphere' };
+  }
+
+  _maybePrefetch(world, aiConfig) {
+    if (this.prefetchedScene || this.prefetchPromise) return;
+    if (world.isAllAsleep() || world.pendingTrigger) return;
+    if (!aiConfig || !aiConfig.apiKey) return;
+    if (typeof window === 'undefined' || !/^https?:$/.test(window.location.protocol)) return;
+
+    const seq = this.offeringSeq;
+    const nextTr = this._chooseNextTrigger(world);
+    if (!this._canUseOnline(world, nextTr, aiConfig)) return;
+    this.apiSceneCounter += 1;
+    const casual = ['slice', 'duo_plus_late_join', 'daily_word', 'memory_callback'].includes(nextTr.kind);
+    if (casual && this.apiSceneCounter % 3 === 2) {
+      this.prefetchedScene = composeOfflineScene(world, nextTr, nextTr.topic || null, this.recentDramaIds);
+      return;
+    }
+
+    this.prefetchPromise = this._fetchOnlineScene(world, nextTr, nextTr.topic || null, aiConfig)
+      .then((sc) => {
+        if (seq !== this.offeringSeq) return;
+        this.prefetchedScene = sc || composeOfflineScene(world, nextTr, nextTr.topic || null, this.recentDramaIds);
+      })
+      .finally(() => {
+        if (seq === this.offeringSeq) this.prefetchPromise = null;
+      });
   }
 
   async _startNextScene(world, aiConfig) {
+    if (this.prefetchedScene && !world.pendingTrigger && !world.isAllAsleep()) {
+      const sc = this.prefetchedScene;
+      this.prefetchedScene = null;
+      this._activateScene(world, sc, false);
+      return;
+    }
+
     const tr = this._chooseNextTrigger(world);
     const topicObj = tr.topic || null;
+    const quietTrigger = tr.kind === 'sleep_mumble' || world.isAllAsleep();
     let scene = null;
 
-    // Skip Gemini BYOK while everyone is asleep or during brief sleep murmurs
-    const quietTrigger = tr.kind === 'sleep_mumble' || world.isAllAsleep();
-    const canOnline = !quietTrigger && aiConfig && aiConfig.apiKey && typeof window !== 'undefined' && /^https?:$/.test(window.location.protocol);
-    if (canOnline) {
-      this.fetching = true;
-      try {
-        const ctrl = new AbortController();
-        const tid = setTimeout(() => ctrl.abort(), 6500);
-        const snap = world.getSnapshot();
-        const res = await fetch('/api/scene', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          signal: ctrl.signal,
-          body: JSON.stringify({
-            api_key: aiConfig.apiKey,
-            model: aiConfig.model || 'gemini-4-hydrogen',
-            trigger: tr.kind,
-            topic_word: topicObj?.word || tr.memo || '',
-            topic_tag: topicObj?.tag || '',
-            season: snap.seasonName,
-            phase: snap.phaseLabel,
-            weather: snap.weatherName,
-            tea_active: snap.teaTimer > 2,
-            memo_text: snap.memoText || '',
-            recent_lines: this.history.slice(-6).map((h) => `${h.speakerName}「${h.text}」`),
-            residents: snap.residents.map((r) => ({
-              idx: r.idx,
-              name: r.name,
-              age: r.age,
-              sex: r.sex,
-              archetype: r.archetypeLabel,
-              mood: r.gutTone > 0.2 ? '穏やかで上機嫌' : r.gutTone < -0.2 ? '少しもの思い' : '落ち着いている',
-            })),
-          }),
-        });
-        clearTimeout(tid);
-        if (res.ok) {
-          const data = await res.json();
-          if (Array.isArray(data.turns) && data.turns.length >= 2) {
-            scene = {
-              source: data.source || 'gemini-byok',
-              topic: topicObj?.word || tr.memo || '',
-              eventId: EVENT_IDS.warm_agreement,
-              turns: data.turns.slice(0, 5).map((t) => {
-                const idx = Math.max(0, Math.min(2, Math.trunc(Number(t.speaker_idx) || 0)));
-                const resi = world.residents[idx];
-                return {
-                  speakerIdx: idx,
-                  text: sanitizeJargon(applyChildSafe(String(t.text || '').trim(), resi.age)),
-                  poseHint: ['idle', 'sit', 'sip', 'lookup'].includes(t.pose_hint) ? t.pose_hint : 'idle',
-                  emotion: String(t.emotion || 'calm'),
-                };
-              }).filter((t) => t.text.length > 0),
-            };
-          }
+    if (this._canUseOnline(world, tr, aiConfig)) {
+      this.apiSceneCounter += 1;
+      const casual = ['slice', 'duo_plus_late_join', 'daily_word', 'memory_callback'].includes(tr.kind);
+      const interleaveOffline = casual && this.apiSceneCounter % 3 === 2;
+      if (!interleaveOffline) {
+        this.fetching = true;
+        const seq = this.offeringSeq;
+        try {
+          const online = await this._fetchOnlineScene(world, tr, topicObj, aiConfig);
+          if (seq !== this.offeringSeq) return;
+          scene = online;
+        } finally {
+          this.fetching = false;
         }
-      } catch (_) {
-        // Silent seamless fallback to offline Riverbed dialogue
-      } finally {
-        this.fetching = false;
       }
     }
 
     if (!scene || scene.turns.length === 0) {
-      scene = composeOfflineScene(world, tr, topicObj);
+      scene = composeOfflineScene(world, tr, topicObj, this.recentDramaIds);
     }
 
+    this._activateScene(world, scene, quietTrigger);
+  }
+
+  _activateScene(world, scene, quietTrigger) {
     this.lastSceneSource = scene.source;
     this.activeSceneTopic = scene.topic || '';
+    this.activeSceneDramaId = scene.dramaId || '';
+    this.activeRelationUpdate = quietTrigger ? null : scene.relationUpdate;
     this.queue = scene.turns.slice();
+    this.pendingTurn = null;
+    this.pauseWaitTimer = 0;
     this.turnTimer = 0.05;
 
-    // Record shared Riverbed interaction across the 3 residents
     world.recordCollectiveEvent(scene.eventId, 1);
     if (!quietTrigger) {
-      const speakers = new Set(scene.turns.map((t) => t.speakerIdx));
+      const speakers = new Set(scene.turns.filter((t) => t.speakerIdx >= 0).map((t) => t.speakerIdx));
       for (const r of world.residents) {
         if (!speakers.has(r.idx)) r.riverbed.recordEvent(world.epoch, EVENT_IDS.left_out_briefly, 1);
         else r.riverbed.recordEvent(world.epoch, EVENT_IDS.chimed_in, 1);
@@ -453,33 +506,111 @@ export class EngawaConversationDirector {
     }
   }
 
+  _finishScene(world) {
+    if (this.activeSceneDramaId) this._rememberDrama(this.activeSceneDramaId);
+    if (this.activeRelationUpdate && !world.isAllAsleep()) {
+      const ru = this.activeRelationUpdate;
+      if (ru.tensionDelta !== 0 || ru.note) {
+        world.applyRelationShift(ru.tensionDelta || 0, {
+          pair: ru.pair,
+          topic: this.activeSceneTopic,
+          note: ru.note,
+        });
+      }
+      if (ru.unresolvedThread) world.pushUnresolvedThread(ru.unresolvedThread);
+    }
+    if (!world.isAllAsleep()) {
+      world.ageUnresolvedThreads();
+      world.relation.scenesInStage = (world.relation.scenesInStage || 0) + 1;
+    }
+    this.activeRelationUpdate = null;
+    this.activeSceneDramaId = '';
+    const relStage = world.relation?.stage || 'calm';
+    this.pauseTimer = world.isAllAsleep()
+      ? (38 + world.rng() * 20)
+      : relStage === 'rift'
+        ? (9.0 + world.rng() * 5.0)
+        : (6.5 + world.rng() * 4.5);
+    this.onSceneComplete(this.lastEmittedEntry);
+  }
+
+  _emitTurn(world, turn) {
+    if (turn.speakerIdx < 0) {
+      world.activeSpeakerIdx = -1;
+      this.onSilence(turn, world.relation);
+      this.turnTimer = Math.max(2.2, Math.min(5.2, turn.pauseBefore || 3.4));
+      return;
+    }
+
+    const r = world.residents[turn.speakerIdx] || world.residents[0];
+    world.activeSpeakerIdx = r.asleep ? -1 : r.idx;
+    if (!r.asleep && (turn.poseHint === 'lookup' || turn.poseHint === 'sip')) {
+      r.pose = turn.poseHint;
+      r.poseTimer = 4.2;
+    }
+    const entry = {
+      speakerIdx: r.idx,
+      speakerName: r.name,
+      text: turn.text,
+      topic: this.activeSceneTopic,
+      timeLabel: `${SEASON_NAMES[world.season]}・${world.getTimePhase().label}`,
+      source: this.lastSceneSource,
+      whisper: Boolean(turn.whisper),
+      emotion: turn.emotion || 'calm',
+      pace: turn.pace || 'normal',
+    };
+    this.lastEmittedEntry = entry;
+    this.history.push(entry);
+    if (this.history.length > 36) this.history.shift();
+    this.onTurn(entry, turn);
+    this.turnTimer = _holdDurationForTurn(turn);
+  }
+
   step(dtSec, world, aiConfig, paused = false) {
     if (paused || this.fetching) return;
+
+    // Breathing pause before a spoken line
+    if (this.pendingTurn) {
+      this.pauseWaitTimer -= dtSec;
+      if (this.pauseWaitTimer > 0.35) {
+        world.activeSpeakerIdx = -1;
+      }
+      if (this.pauseWaitTimer <= 0) {
+        const next = this.pendingTurn;
+        this.pendingTurn = null;
+        this._emitTurn(world, next);
+        if (this.queue.length === 2) {
+          this._maybePrefetch(world, aiConfig);
+        }
+        if (this.queue.length === 0) {
+          this._finishScene(world);
+        }
+      }
+      return;
+    }
+
     if (this.queue.length > 0) {
       this.turnTimer -= dtSec;
       if (this.turnTimer <= 0) {
-        const turn = this.queue.shift();
-        const r = world.residents[turn.speakerIdx] || world.residents[0];
-        world.activeSpeakerIdx = r.asleep ? -1 : r.idx;
-        if (!r.asleep && (turn.poseHint === 'lookup' || turn.poseHint === 'sip')) {
-          r.pose = turn.poseHint;
-          r.poseTimer = 4.2;
+        const next = this.queue.shift();
+        if (next.speakerIdx < 0) {
+          this._emitTurn(world, next);
+          if (this.queue.length === 0) this._finishScene(world);
+          return;
         }
-        const entry = {
-          speakerIdx: r.idx,
-          speakerName: r.name,
-          text: turn.text,
-          topic: this.activeSceneTopic,
-          timeLabel: `${SEASON_NAMES[world.season]}・${world.getTimePhase().label}`,
-          source: this.lastSceneSource,
-        };
-        this.history.push(entry);
-        if (this.history.length > 36) this.history.shift();
-        this.onTurn(entry, turn);
-        this.turnTimer = Math.max(4.1, Math.min(5.6, 2.8 + turn.text.length * 0.095));
+        const pre = Math.max(0, Math.min(2.2, Number(next.pauseBefore) || 0));
+        if (pre >= 0.25) {
+          this.pendingTurn = next;
+          this.pauseWaitTimer = pre;
+          world.activeSpeakerIdx = -1;
+          return;
+        }
+        this._emitTurn(world, next);
+        if (this.queue.length === 2) {
+          this._maybePrefetch(world, aiConfig);
+        }
         if (this.queue.length === 0) {
-          this.pauseTimer = world.isAllAsleep() ? (38 + world.rng() * 20) : (7.5 + world.rng() * 5.0);
-          this.onSceneComplete(entry);
+          this._finishScene(world);
         }
       }
       return;

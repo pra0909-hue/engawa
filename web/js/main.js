@@ -145,9 +145,48 @@ class EngawaApp {
         arch.textContent = r.asleep ? `${r.archetypeLabel}・おやすみ中` : r.archetypeLabel;
         top.append(nm, arch);
         const desc = document.createElement('p');
-        desc.textContent = r.archetypeDesc;
+        desc.textContent = r.personaTrait || r.archetypeDesc;
         card.append(top, desc);
         cards.appendChild(card);
+      }
+    }
+
+    const rel = snap.relation || { stageLabel: '穏やかにほどけている', notes: [], unresolvedThreads: [] };
+    const stageLine = $('relationStageLine');
+    if (stageLine) {
+      stageLine.textContent = rel.stageLabel || '穏やかにほどけている';
+    }
+    const notesList = $('relationNotesList');
+    if (notesList) {
+      notesList.innerHTML = '';
+      const notes = Array.isArray(rel.notes) ? rel.notes.slice(0, 6) : [];
+      if (notes.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'menu-hint';
+        empty.textContent = 'まだ特別な出来事はありません。';
+        notesList.appendChild(empty);
+      } else {
+        for (const n of notes) {
+          const row = document.createElement('div');
+          row.className = 'relation-note-row';
+          const sm = document.createElement('small');
+          sm.textContent = `${n.day ? `${n.day}日目` : ''}${n.phaseLabel ? `・${n.phaseLabel}` : ''}`;
+          const tx = document.createElement('span');
+          tx.textContent = n.text || '';
+          row.append(sm, tx);
+          notesList.appendChild(row);
+        }
+      }
+    }
+    const unres = $('unresolvedHint');
+    if (unres) {
+      const threads = Array.isArray(rel.unresolvedThreads) ? rel.unresolvedThreads : [];
+      if (threads.length > 0 && threads[0].topic) {
+        unres.hidden = false;
+        unres.textContent = `言い残したこと: 「${threads[0].topic}」`;
+      } else {
+        unres.hidden = true;
+        unres.textContent = '';
       }
     }
 
@@ -181,9 +220,13 @@ class EngawaApp {
     $('weatherText').textContent = snap.weatherName;
     const prev = this.topicBank.getHeaderPreview(2).join('・');
     $('windTopicHint').textContent = prev ? `今日の風便り: ${prev}` : '今日の風便り: 凪';
-    if (snap.allAsleep && this.director && this.director.queue.length === 0 && this.renderer && this.renderer.bubbles.length === 0) {
+    if (snap.allAsleep && this.director && this.director.queue.length === 0 && !this.director.pendingTurn && this.renderer && this.renderer.bubbles.length === 0) {
+      const subText = $('subText');
       if ($('subSpeaker')) $('subSpeaker').textContent = '縁側';
-      if ($('subText')) $('subText').textContent = '波の音を聞きながら、3人はぐっすり眠っています…';
+      if (subText) {
+        subText.textContent = '波の音を聞きながら、3人はぐっすり眠っています…';
+        subText.classList.remove('whisper', 'silence');
+      }
     }
   }
 
@@ -194,14 +237,34 @@ class EngawaApp {
 
   _createDirector() {
     this.director = new EngawaConversationDirector(this.topicBank, {
-      onTurn: (entry) => {
+      onTurn: (entry, turn) => {
+        const subText = $('subText');
         if ($('subSpeaker')) $('subSpeaker').textContent = entry.speakerName;
-        if ($('subText')) $('subText').textContent = entry.text;
-        this.renderer.showBubble(entry.speakerIdx, entry.speakerName, entry.text, 5.2);
+        if (subText) {
+          subText.textContent = entry.text;
+          subText.classList.toggle('whisper', Boolean(turn && turn.whisper));
+          subText.classList.remove('silence');
+        }
+        const ttl = turn && turn.pace === 'quick' ? 2.9 : turn && turn.pace === 'slow' ? 6.4 : 4.9;
+        this.renderer.showBubble(entry.speakerIdx, entry.speakerName, entry.text, ttl, {
+          whisper: Boolean(turn && turn.whisper),
+          emotion: (turn && turn.emotion) || 'calm',
+        });
         if (!$('historyPanel')?.hidden) this._renderHistory();
+      },
+      onSilence: (turn, relation) => {
+        const subText = $('subText');
+        if ($('subSpeaker')) $('subSpeaker').textContent = '縁側';
+        if (subText) {
+          subText.textContent = '……';
+          subText.classList.remove('whisper');
+          subText.classList.add('silence');
+        }
+        this.renderer.showSilenceCue(Math.max(2.2, (turn && turn.pauseBefore) || 3.4), relation);
       },
       onSceneComplete: () => {
         this._saveNow();
+        if (!$('quietMenu')?.hidden) this._renderMenuDetails();
       },
     });
   }

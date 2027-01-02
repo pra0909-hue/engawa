@@ -17,6 +17,7 @@ OUT = pathlib.Path(
 MODULE_ORDER = [
     "riverbed.js",
     "topics.js",
+    "scenes_offline.js",
     "conversation.js",
     "storage.js",
     "sprites2d.js",

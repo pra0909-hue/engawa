@@ -4,60 +4,60 @@
 
 export const SEASONAL_FALLBACKS = {
   1: [
-    { word: '菜の花', tag: 'sky', hint: '季節の便り' },
-    { word: '桜餅', tag: 'food', hint: '季節の便り' },
-    { word: '春風', tag: 'sky', hint: '季節の便り' },
-    { word: 'つくし', tag: 'daily', hint: '季節の便り' },
-    { word: '新茶', tag: 'food', hint: '季節の便り' },
-    { word: '花びら', tag: 'art', hint: '季節の便り' },
-    { word: 'つばめ', tag: 'sky', hint: '季節の便り' },
-    { word: '潮干狩り', tag: 'town', hint: '季節の便り' },
-    { word: '霞んだ空', tag: 'sky', hint: '季節の便り' },
-    { word: '古本市', tag: 'art', hint: '季節の便り' },
-    { word: '朝露', tag: 'science', hint: '季節の便り' },
-    { word: '豆ごはん', tag: 'food', hint: '季節の便り' },
+    { word: '菜の花', tag: 'creature', angle: 'もう道ばたに菜の花が咲く頃なんだって', hint: '季節の便り' },
+    { word: '桜餅', tag: 'food', angle: '町のお菓子屋に桜餅が並びはじめたらしい', hint: '季節の便り' },
+    { word: '春風', tag: 'sky', angle: '今日は少しだけ春風っぽい匂いがした', hint: '季節の便り' },
+    { word: 'つくし', tag: 'creature', angle: '裏の空き地につくしが出てるかも', hint: '季節の便り' },
+    { word: '新茶', tag: 'food', angle: 'もうすぐ新茶の季節だって話だった', hint: '季節の便り' },
+    { word: '花びら', tag: 'sky', angle: 'さっき軒先を花びらが一枚だけ通った', hint: '季節の便り' },
+    { word: 'つばめ', tag: 'creature', angle: '向こうの港に、今年もつばめが来たらしい', hint: '季節の便り' },
+    { word: '潮干狩り', tag: 'town', angle: '浜の方で潮干狩りの話が出てたよ', hint: '季節の便り' },
+    { word: '霞んだ空', tag: 'sky', angle: '朝の水平線、今日は少し霞んでたね', hint: '季節の便り' },
+    { word: '古本市', tag: 'art', angle: '駅前の広場で古本市があるらしい', hint: '季節の便り' },
+    { word: '朝露', tag: 'sky', angle: '今朝は草に朝露がびっしり残ってた', hint: '季節の便り' },
+    { word: '豆ごはん', tag: 'food', angle: '春になると一度は豆ごはんが食べたくなる', hint: '季節の便り' },
   ],
   2: [
-    { word: '入道雲', tag: 'sky', hint: '季節の便り' },
-    { word: 'ラムネ', tag: 'food', hint: '季節の便り' },
-    { word: '朝顔', tag: 'daily', hint: '季節の便り' },
-    { word: '夕立', tag: 'sky', hint: '季節の便り' },
-    { word: '麦茶', tag: 'food', hint: '季節の便り' },
-    { word: '花火大会', tag: 'town', hint: '季節の便り' },
-    { word: '天の川', tag: 'science', hint: '季節の便り' },
-    { word: 'スイカ', tag: 'food', hint: '季節の便り' },
-    { word: 'せみの声', tag: 'daily', hint: '季節の便り' },
-    { word: '線香花火', tag: 'art', hint: '季節の便り' },
-    { word: '水平線', tag: 'sky', hint: '季節の便り' },
-    { word: '蚊取り線香', tag: 'daily', hint: '季節の便り' },
+    { word: '入道雲', tag: 'sky', angle: '海の向こうに大きな入道雲が立ってた', hint: '季節の便り' },
+    { word: 'ラムネ', tag: 'food', angle: 'こういう暑い日は冷えたラムネの話が出る', hint: '季節の便り' },
+    { word: '朝顔', tag: 'creature', angle: '朝早く起きたら朝顔がきれいに開いてた', hint: '季節の便り' },
+    { word: '夕立', tag: 'sky', angle: '午後のどこかで夕立が来るかもしれない', hint: '季節の便り' },
+    { word: '麦茶', tag: 'food', angle: 'やかんの麦茶、そろそろ冷えてる頃かな', hint: '季節の便り' },
+    { word: '花火大会', tag: 'town', angle: '向こうの町で今年も花火大会があるらしい', hint: '季節の便り' },
+    { word: '天の川', tag: 'science', angle: '雲がなかったら今夜は天の川が見えるかも', hint: '季節の便り' },
+    { word: 'スイカ', tag: 'food', angle: '冷やしたスイカの塩、かける派かけない派', hint: '季節の便り' },
+    { word: 'せみの声', tag: 'creature', angle: 'さっきからせみの声が一段とにぎやか', hint: '季節の便り' },
+    { word: '線香花火', tag: 'living', angle: '夕方に線香花火がちょっとだけしたくなる', hint: '季節の便り' },
+    { word: '水平線', tag: 'sky', angle: '夏の水平線はなんだかずっと先まで見える', hint: '季節の便り' },
+    { word: '蚊取り線香', tag: 'living', angle: '蚊取り線香の匂いって夏そのものだよね', hint: '季節の便り' },
   ],
   3: [
-    { word: '金木犀', tag: 'daily', hint: '季節の便り' },
-    { word: '焼き芋', tag: 'food', hint: '季節の便り' },
-    { word: 'うろこ雲', tag: 'sky', hint: '季節の便り' },
-    { word: 'お月見', tag: 'science', hint: '季節の便り' },
-    { word: 'ほうじ茶', tag: 'food', hint: '季節の便り' },
-    { word: '展覧会', tag: 'art', hint: '季節の便り' },
-    { word: 'いちょう並木', tag: 'town', hint: '季節の便り' },
-    { word: '栗ごはん', tag: 'food', hint: '季節の便り' },
-    { word: '読書の秋', tag: 'art', hint: '季節の便り' },
-    { word: '夕焼け空', tag: 'sky', hint: '季節の便り' },
-    { word: '虫の音', tag: 'daily', hint: '季節の便り' },
-    { word: 'さんま', tag: 'food', hint: '季節の便り' },
+    { word: '金木犀', tag: 'creature', angle: 'どこからか金木犀の甘い香りが流れてきた', hint: '季節の便り' },
+    { word: '焼き芋', tag: 'food', angle: 'そろそろ焼き芋がおいしい季節だね', hint: '季節の便り' },
+    { word: 'うろこ雲', tag: 'sky', angle: 'さっき上を見たら空がうろこ雲だらけ', hint: '季節の便り' },
+    { word: 'お月見', tag: 'science', angle: '今夜の月、お月見にぴったりらしい', hint: '季節の便り' },
+    { word: 'ほうじ茶', tag: 'food', angle: '少し冷えてきたらほうじ茶が恋しくなる', hint: '季節の便り' },
+    { word: '展覧会', tag: 'art', angle: '町の小さな美術館で展覧会をやってるらしい', hint: '季節の便り' },
+    { word: 'いちょう並木', tag: 'town', angle: '向こうの通りのいちょう並木が色づいたって', hint: '季節の便り' },
+    { word: '栗ごはん', tag: 'food', angle: '栗ごはんの皮むきって意外と根気がいる', hint: '季節の便り' },
+    { word: '読書の秋', tag: 'art', angle: '読書の秋って言うけど、すぐ眠くなっちゃう', hint: '季節の便り' },
+    { word: '夕焼け空', tag: 'sky', angle: '秋の夕焼けはなんだか色が深い気がする', hint: '季節の便り' },
+    { word: '虫の音', tag: 'creature', angle: '夜になると草むらから虫の音が聞こえる', hint: '季節の便り' },
+    { word: 'さんま', tag: 'food', angle: '今年もさんまの時期になったって聞いた', hint: '季節の便り' },
   ],
   4: [
-    { word: 'みかん', tag: 'food', hint: '季節の便り' },
-    { word: 'ゆず湯', tag: 'daily', hint: '季節の便り' },
-    { word: '冬の星座', tag: 'science', hint: '季節の便り' },
-    { word: '初日の出', tag: 'sky', hint: '季節の便り' },
-    { word: 'あったかいお茶', tag: 'food', hint: '季節の便り' },
-    { word: '雪だるま', tag: 'daily', hint: '季節の便り' },
-    { word: '霜柱', tag: 'science', hint: '季節の便り' },
-    { word: 'お雑煮', tag: 'food', hint: '季節の便り' },
-    { word: '毛糸のマフラー', tag: 'daily', hint: '季節の便り' },
-    { word: '朝焼け', tag: 'sky', hint: '季節の便り' },
-    { word: '水仙の花', tag: 'art', hint: '季節の便り' },
-    { word: '図書館', tag: 'town', hint: '季節の便り' },
+    { word: 'みかん', tag: 'food', angle: '冬になるといつの間にかみかんが恋しくなる', hint: '季節の便り' },
+    { word: 'ゆず湯', tag: 'living', angle: '今夜あたりゆず湯にでも入りたい気分', hint: '季節の便り' },
+    { word: '冬の星座', tag: 'science', angle: '寒い夜は冬の星座がくっきり見えるね', hint: '季節の便り' },
+    { word: '初日の出', tag: 'sky', angle: '海からの初日の出って毎年見てみたいと思う', hint: '季節の便り' },
+    { word: 'あったかいお茶', tag: 'food', angle: '手がかじかむ日はあったかいお茶が一番', hint: '季節の便り' },
+    { word: '雪だるま', tag: 'daily', angle: 'この海辺だと雪だるまはめったに作れないね', hint: '季節の便り' },
+    { word: '霜柱', tag: 'sky', angle: '朝いちばんの庭に霜柱、できるかな', hint: '季節の便り' },
+    { word: 'お雑煮', tag: 'food', angle: 'お雑煮って家ごとにけっこう違うらしい', hint: '季節の便り' },
+    { word: '毛糸のマフラー', tag: 'living', angle: '毛糸のマフラー、そろそろ出す頃かも', hint: '季節の便り' },
+    { word: '朝焼け', tag: 'sky', angle: '冬の朝焼けって、空がすごく澄んで見える', hint: '季節の便り' },
+    { word: '水仙の花', tag: 'creature', angle: '寒いのに水仙の花ってちゃんと咲くんだね', hint: '季節の便り' },
+    { word: '図書館', tag: 'town', angle: '寒い日は静かな図書館で過ごしたくなる', hint: '季節の便り' },
   ],
 };
 
@@ -97,12 +97,38 @@ function decodeXmlEntities(str) {
 
 export function classifyTopicTag(word, headline = '') {
   const ctx = `${word} ${headline}`;
-  if (/星空|星|宇宙|月|惑星|望遠鏡|星座|天文|銀河|流星|ISS|気象|朝焼け|夕焼け|虹|雲|雪|雨|潮|海|風|桜|花|紅葉|季節/.test(ctx)) return 'sky';
-  if (/茶|珈琲|コーヒー|パン|餅|菓子|スイーツ|料理|鍋|雑煮|麺|果物|りんご|みかん|苺|いちご|食文化|旬|市場|カフェ|甘味|味/.test(ctx)) return 'food';
-  if (/美術|展覧|絵画|屏風|彫刻|映画|音楽|合唱|本|小説|図書館|文学|工芸|陶芸|建築|詩|写真展/.test(ctx)) return 'art';
-  if (/宇宙|望遠鏡|観測|惑星|恒星|大気|化石|深海|動物|ペンギン|植物|研究|科学|発見|実験/.test(ctx)) return 'science';
-  if (/祭|縁日|商店街|灯り|温泉|宿|散歩|駅|港|公園|橋|島|灯台|旅|電車|町/.test(ctx)) return 'town';
+  if (/猫|ネコ|犬|イヌ|鳥|つばめ|ツバメ|ペンギン|動物|昆虫|蝶|花|桜|水仙|金木犀|植物|森|魚|鯨|クジラ|せみ|虫/.test(ctx)) return 'creature';
+  if (/茶|珈琲|コーヒー|パン|餅|菓子|スイーツ|料理|鍋|雑煮|麺|果物|りんご|みかん|苺|いちご|食文化|旬|市場|カフェ|甘味|味|ブリ|重|芋|栗|さんま|スイカ|ラムネ/.test(ctx)) return 'food';
+  if (/道具|暮らし|掃除|手仕事|家事|家具|器|陶芸|布|毛糸|マフラー|服|線香|湯|日用品|ノート|手帳|台所/.test(ctx)) return 'living';
+  if (/美術|展覧|絵画|屏風|彫刻|映画|音楽|合唱|本|小説|図書館|文学|工芸|建築|詩|写真展|舞台|古本/.test(ctx)) return 'art';
+  if (/宇宙|望遠鏡|観測|惑星|恒星|大気|化石|深海|研究|科学|発見|実験|天文|銀河|流星|星座|ISS/.test(ctx)) return 'science';
+  if (/星空|星|月|気象|朝焼け|夕焼け|虹|雲|雪|雨|潮|海|風|紅葉|季節|霧|霞|霜|春風|夕立|水平線/.test(ctx)) return 'sky';
+  if (/祭|縁日|商店街|灯り|温泉|宿|散歩|駅|港|公園|橋|島|灯台|旅|電車|町|並木/.test(ctx)) return 'town';
   return 'daily';
+}
+
+export function buildTopicAngle(word, tag, headline = '') {
+  const w = String(word || '').trim();
+  const cleanHead = String(headline || '')
+    .replace(/[0-9０-９]+[%％円万人件個位回年]/g, '')
+    .replace(/[「」『』()（）【】[\]]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const context = cleanHead.length >= 6 && cleanHead.length <= 28 ? cleanHead : '';
+  const map = {
+    food: `季節の「${w}」って話、さっき聞いた`,
+    sky: `「${w}」の話を聞いて、ちょっと空を見た`,
+    town: `向こうの町で「${w}」の話がにぎわってるらしい`,
+    art: `町の方で「${w}」の催しがあるらしい`,
+    science: `遠くの便りに「${w}」って載ってたよ`,
+    creature: `「${w}」のちょっとした便り、聞こえてきた`,
+    living: `暮らしの話で「${w}」って言葉を聞いた`,
+    daily: `さっきの風便りで「${w}」って言葉が流れてた`,
+  };
+  return {
+    angle: map[tag] || map.daily,
+    context,
+  };
 }
 
 function isCleanTopicWord(w) {
@@ -121,17 +147,20 @@ function isCleanTopicWord(w) {
 export function extractTopicsFromRssXml(xmlList, nowIso = new Date().toISOString(), maxItems = 20) {
   const seen = new Set();
   const candidates = [];
-  const tagCounts = { sky: 0, food: 0, art: 0, science: 0, town: 0, daily: 0 };
+  const tagCounts = { sky: 0, food: 0, art: 0, science: 0, town: 0, creature: 0, living: 0, daily: 0 };
 
   const pushCandidate = (word, headline, priority) => {
     const clean = word.trim();
     if (!isCleanTopicWord(clean)) return;
     if (seen.has(clean)) return;
     const tag = classifyTopicTag(clean, headline);
+    const { angle, context } = buildTopicAngle(clean, tag, headline);
     seen.add(clean);
     candidates.push({
       word: clean,
       tag,
+      angle,
+      context,
       hint: '今日の風便り',
       priority,
     });
@@ -182,21 +211,34 @@ export function extractTopicsFromRssXml(xmlList, nowIso = new Date().toISOString
   const picked = [];
   for (const cand of candidates) {
     if (picked.length >= maxItems) break;
-    if (tagCounts[cand.tag] >= 5 && picked.length < maxItems - 4) continue;
+    if (tagCounts[cand.tag] >= 4 && picked.length < maxItems - 4) continue;
     tagCounts[cand.tag] += 1;
-    picked.push({ word: cand.word, tag: cand.tag, hint: cand.hint });
+    picked.push({ word: cand.word, tag: cand.tag, angle: cand.angle, context: cand.context, hint: cand.hint });
   }
   if (picked.length < maxItems) {
     for (const cand of candidates) {
       if (picked.length >= maxItems) break;
       if (picked.some((p) => p.word === cand.word)) continue;
-      picked.push({ word: cand.word, tag: cand.tag, hint: cand.hint });
+      picked.push({ word: cand.word, tag: cand.tag, angle: cand.angle, context: cand.context, hint: cand.hint });
     }
   }
 
   return {
     updatedAt: nowIso,
     items: picked,
+  };
+}
+
+function normalizeCachedTopic(x) {
+  if (!x || typeof x.word !== 'string' || DARK_NEWS_RE.test(x.word)) return null;
+  const tag = x.tag || classifyTopicTag(x.word, x.context || '');
+  const angle = x.angle || buildTopicAngle(x.word, tag, x.context || '').angle;
+  return {
+    word: x.word,
+    tag,
+    angle,
+    context: typeof x.context === 'string' ? x.context : '',
+    hint: x.hint || '今日の風便り',
   };
 }
 
@@ -217,7 +259,7 @@ export class DailyTopicBank {
       if (!raw) return;
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed.items)) {
-        this.items = parsed.items.filter((x) => x && typeof x.word === 'string' && !DARK_NEWS_RE.test(x.word)).slice(0, 24);
+        this.items = parsed.items.map(normalizeCachedTopic).filter(Boolean).slice(0, 24);
         this.updatedAt = String(parsed.updatedAt || '');
         this.updatedAtJst = String(parsed.updatedAtJst || '');
         this.source = String(parsed.source || 'cache');
@@ -249,7 +291,7 @@ export class DailyTopicBank {
       if (!res.ok) return { ok: false, status: res.status };
       const data = await res.json();
       if (Array.isArray(data.items) && data.items.length > 0) {
-        this.items = data.items.filter((x) => x && typeof x.word === 'string' && !DARK_NEWS_RE.test(x.word)).slice(0, 24);
+        this.items = data.items.map(normalizeCachedTopic).filter(Boolean).slice(0, 24);
         this.updatedAt = String(data.updatedAt || new Date().toISOString());
         this.updatedAtJst = String(data.updatedAtJst || '');
         this.source = String(data.source || 'rss-kv');
@@ -274,7 +316,7 @@ export class DailyTopicBank {
     const livePool = this.items.filter((x) => !recent.has(x.word));
     const seaPool = (SEASONAL_FALLBACKS[season] || SEASONAL_FALLBACKS[1]).filter((x) => !recent.has(x.word));
 
-    const useLive = livePool.length > 0 && (seaPool.length === 0 || rng() < 0.72);
+    const useLive = livePool.length > 0 && (seaPool.length === 0 || rng() < 0.65);
     const pool = useLive ? livePool : seaPool.length > 0 ? seaPool : (this.items.length > 0 ? this.items : SEASONAL_FALLBACKS[1]);
     const picked = pool[Math.floor(rng() * pool.length)];
     return { ...picked, isLive: useLive && this.items.includes(picked) };

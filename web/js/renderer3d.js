@@ -249,6 +249,7 @@ export class EngawaRenderer3D {
     this.activeFloraSeason = 0;
 
     this.bubbles = [];
+    this.silenceCue = null;
     this.ripples = [];
     this.motes = Array.from({ length: 28 }, () => ({
       x: Math.random(), y: Math.random(), sp: 0.01 + Math.random() * 0.02, ph: Math.random() * 6.28, sz: 1.5 + Math.random() * 2.1,
@@ -1047,14 +1048,36 @@ export class EngawaRenderer3D {
     this.ripples.push({ x, z, color, age: 0, maxAge: 2.2 });
   }
 
-  showBubble(speakerIdx, speakerName, text, ttl = 4.6) {
+  showBubble(speakerIdx, speakerName, text, ttl = 4.6, style = null) {
     // Keep at most 2 moments (active + softly fading previous) guaranteed non-overlapping
     const prev = this.bubbles.length > 0 ? this.bubbles[this.bubbles.length - 1] : null;
     this.bubbles = [];
+    this.silenceCue = null;
     if (prev && prev.speakerIdx !== speakerIdx && prev.age < 3.4) {
       this.bubbles.push({ ...prev, isPrev: true, age: Math.max(prev.age, 0.3), ttl: Math.min(prev.ttl, prev.age + 2.8) });
     }
-    this.bubbles.push({ speakerIdx, speakerName, text, age: 0, ttl, isPrev: false });
+    this.bubbles.push({
+      speakerIdx,
+      speakerName,
+      text,
+      age: 0,
+      ttl,
+      isPrev: false,
+      whisper: Boolean(style && style.whisper),
+      emotion: (style && style.emotion) || 'calm',
+    });
+  }
+
+  showSilenceCue(durationSec = 3.2, relation = null) {
+    const pair = relation && Array.isArray(relation.riftPair) && relation.riftPair.length === 2
+      ? relation.riftPair.slice(0, 2)
+      : [0, 1];
+    this.silenceCue = {
+      age: 0,
+      ttl: Math.max(1.5, Number(durationSec) || 3.2),
+      pair,
+      stage: (relation && relation.stage) || 'calm',
+    };
   }
 
   projectToScreen(wx, wy, wz) {
@@ -1334,6 +1357,45 @@ export class EngawaRenderer3D {
       ctx.restore();
     }
 
+    // Subtle fading silence cue between the tense pair during silent beats
+    if (this.silenceCue) {
+      this.silenceCue.age += dtSec;
+      if (this.silenceCue.age >= this.silenceCue.ttl) {
+        this.silenceCue = null;
+      } else {
+        const sc = this.silenceCue;
+        const ra = snap.residents[sc.pair[0]];
+        const rb = snap.residents[sc.pair[1]];
+        let mx = -1.8, my = 2.6, mz = -0.2;
+        if (ra && rb) {
+          mx = (ra.x + rb.x) * 0.5;
+          my = Math.max(ra.y, rb.y) + 1.82;
+          mz = (ra.z + rb.z) * 0.5;
+        }
+        const sp = this.projectToScreen(mx, my, mz);
+        if (sp) {
+          const frac = sc.age / sc.ttl;
+          const fade = frac < 0.18 ? frac / 0.18 : frac > 0.78 ? (1 - frac) / 0.22 : 1;
+          const drift = Math.sin(timeSec * 1.4) * 3;
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, Math.min(0.86, fade * 0.84));
+          ctx.fillStyle = sc.stage === 'rift' ? 'rgba(232, 236, 244, 0.78)' : 'rgba(251, 246, 234, 0.76)';
+          ctx.strokeStyle = 'rgba(72, 68, 66, 0.28)';
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.roundRect(sp[0] - 26, sp[1] - 24 + drift, 52, 24, 12);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = sc.stage === 'rift' ? '#3d4b5c' : '#504238';
+          ctx.font = '600 13px "Hiragino Mincho ProN", Georgia, serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('…', sp[0], sp[1] - 11.5 + drift);
+          ctx.restore();
+        }
+      }
+    }
+
     // Non-overlapping watercolor speech bubbles above the 3 residents
     const active = [];
     for (let i = this.bubbles.length - 1; i >= 0; i--) {
@@ -1344,7 +1406,8 @@ export class EngawaRenderer3D {
       if (!r) continue;
       const p = this.projectToScreen(r.x, r.y + 1.92, r.z);
       if (!p) continue;
-      const fade = (b.age < 0.25 ? b.age / 0.25 : b.age > b.ttl - 0.65 ? (b.ttl - b.age) / 0.65 : 1) * (b.isPrev ? 0.62 : 1.0);
+      const baseAlpha = b.whisper ? 0.84 : 1.0;
+      const fade = (b.age < 0.25 ? b.age / 0.25 : b.age > b.ttl - 0.65 ? (b.ttl - b.age) / 0.65 : 1) * (b.isPrev ? 0.62 : baseAlpha);
       active.push({ b, p, fade });
     }
 
@@ -1353,20 +1416,37 @@ export class EngawaRenderer3D {
       const short = b.text.length > 30 ? b.text.slice(0, 29) + '…' : b.text;
       ctx.save();
       ctx.globalAlpha = Math.max(0, Math.min(1, fade));
-      ctx.font = '500 12.5px "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif';
+      const textFont = b.whisper
+        ? '400 11.5px "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif'
+        : '500 12.5px "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif';
+      ctx.font = textFont;
       const label = `${b.speakerName}`;
       const textW = ctx.measureText(short).width;
-      const tw = Math.min(340, Math.max(110, textW + 28));
+      const tw = Math.min(340, Math.max(106, textW + 28));
       const bx = Math.max(14, Math.min(w - tw - 14, p[0] - tw * 0.5));
       const by = overrideBy !== null ? overrideBy : Math.max(66, Math.min(h - 150, p[1] - 38));
       const tx = Math.max(bx + 16, Math.min(bx + tw - 16, p[0]));
 
       ctx.shadowColor = 'rgba(22, 20, 18, 0.22)';
-      ctx.shadowBlur = 10;
+      ctx.shadowBlur = b.whisper ? 6 : 10;
       ctx.shadowOffsetY = 2;
-      ctx.fillStyle = b.isPrev ? 'rgba(248, 243, 232, 0.86)' : 'rgba(253, 248, 236, 0.94)';
-      ctx.strokeStyle = 'rgba(92, 68, 52, 0.34)';
-      ctx.lineWidth = 1.2;
+      if (b.isPrev) {
+        ctx.fillStyle = 'rgba(248, 243, 232, 0.86)';
+        ctx.strokeStyle = 'rgba(92, 68, 52, 0.30)';
+      } else if (b.whisper) {
+        ctx.fillStyle = 'rgba(244, 244, 246, 0.82)';
+        ctx.strokeStyle = 'rgba(84, 88, 98, 0.28)';
+      } else if (b.emotion === 'uneasy') {
+        ctx.fillStyle = 'rgba(240, 243, 248, 0.92)';
+        ctx.strokeStyle = 'rgba(72, 86, 108, 0.36)';
+      } else if (b.emotion === 'shy') {
+        ctx.fillStyle = 'rgba(253, 244, 240, 0.93)';
+        ctx.strokeStyle = 'rgba(128, 86, 78, 0.32)';
+      } else {
+        ctx.fillStyle = 'rgba(253, 248, 236, 0.94)';
+        ctx.strokeStyle = 'rgba(92, 68, 52, 0.34)';
+      }
+      ctx.lineWidth = b.whisper ? 1.0 : 1.2;
       ctx.beginPath();
       ctx.roundRect(bx, by, tw, 30, 13);
       ctx.fill();
@@ -1387,7 +1467,7 @@ export class EngawaRenderer3D {
         ctx.shadowColor = 'transparent';
         ctx.font = '600 10px "Hiragino Mincho ProN", "Yu Mincho", Georgia, serif';
         const nw = ctx.measureText(label).width + 12;
-        ctx.fillStyle = 'rgba(54, 42, 34, 0.82)';
+        ctx.fillStyle = b.emotion === 'uneasy' ? 'rgba(54, 64, 78, 0.82)' : 'rgba(54, 42, 34, 0.82)';
         ctx.beginPath();
         ctx.roundRect(bx + 8, by - 11, nw, 15, 7);
         ctx.fill();
@@ -1398,8 +1478,8 @@ export class EngawaRenderer3D {
       }
 
       ctx.shadowColor = 'transparent';
-      ctx.fillStyle = '#2e221b';
-      ctx.font = '500 12.5px "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif';
+      ctx.fillStyle = b.whisper ? '#4a4340' : b.emotion === 'uneasy' ? '#25303c' : '#2e221b';
+      ctx.font = textFont;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(short, bx + tw * 0.5, by + 15.5, tw - 18);

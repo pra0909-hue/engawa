@@ -101,6 +101,7 @@ const ASSET_MAP = {
   "/css/engawa.css": ["css/engawa.css", "text/css; charset=utf-8"],
   "/js/riverbed.js": ["js/riverbed.js", "application/javascript; charset=utf-8"],
   "/js/topics.js": ["js/topics.js", "application/javascript; charset=utf-8"],
+  "/js/scenes_offline.js": ["js/scenes_offline.js", "application/javascript; charset=utf-8"],
   "/js/conversation.js": ["js/conversation.js", "application/javascript; charset=utf-8"],
   "/js/storage.js": ["js/storage.js", "application/javascript; charset=utf-8"],
   "/js/sprites2d.js": ["js/sprites2d.js", "application/javascript; charset=utf-8"],
@@ -164,14 +165,40 @@ function decodeXmlEntities(str) {
     .trim();
 }
 
-function classifyTopicTag(word, headline) {
+function classifyTopicTag(word, headline = "") {
   const ctx = word + " " + headline;
-  if (/星空|星|宇宙|月|惑星|望遠鏡|星座|天文|銀河|流星|ISS|気象|朝焼け|夕焼け|虹|雲|雪|雨|潮|海|風|桜|花|紅葉|季節/.test(ctx)) return "sky";
-  if (/茶|珈琲|コーヒー|パン|餅|菓子|スイーツ|料理|鍋|雑煮|麺|果物|りんご|みかん|苺|いちご|食文化|旬|市場|カフェ|甘味|味/.test(ctx)) return "food";
-  if (/美術|展覧|絵画|屏風|彫刻|映画|音楽|合唱|本|小説|図書館|文学|工芸|陶芸|建築|詩|写真展/.test(ctx)) return "art";
-  if (/宇宙|望遠鏡|観測|惑星|恒星|大気|化石|深海|動物|ペンギン|植物|研究|科学|発見|実験/.test(ctx)) return "science";
-  if (/祭|縁日|商店街|灯り|温泉|宿|散歩|駅|港|公園|橋|島|灯台|旅|電車|町/.test(ctx)) return "town";
+  if (/猫|ネコ|犬|イヌ|鳥|つばめ|ツバメ|ペンギン|動物|昆虫|蝶|花|桜|水仙|金木犀|植物|森|魚|鯨|クジラ|せみ|虫/.test(ctx)) return "creature";
+  if (/茶|珈琲|コーヒー|パン|餅|菓子|スイーツ|料理|鍋|雑煮|麺|果物|りんご|みかん|苺|いちご|食文化|旬|市場|カフェ|甘味|味|ブリ|重|芋|栗|さんま|スイカ|ラムネ/.test(ctx)) return "food";
+  if (/道具|暮らし|掃除|手仕事|家事|家具|器|陶芸|布|毛糸|マフラー|服|線香|湯|日用品|ノート|手帳|台所/.test(ctx)) return "living";
+  if (/美術|展覧|絵画|屏風|彫刻|映画|音楽|合唱|本|小説|図書館|文学|工芸|建築|詩|写真展|舞台|古本/.test(ctx)) return "art";
+  if (/宇宙|望遠鏡|観測|惑星|恒星|大気|化石|深海|研究|科学|発見|実験|天文|銀河|流星|星座|ISS/.test(ctx)) return "science";
+  if (/星空|星|月|気象|朝焼け|夕焼け|虹|雲|雪|雨|潮|海|風|紅葉|季節|霧|霞|霜|春風|夕立|水平線/.test(ctx)) return "sky";
+  if (/祭|縁日|商店街|灯り|温泉|宿|散歩|駅|港|公園|橋|島|灯台|旅|電車|町|並木/.test(ctx)) return "town";
   return "daily";
+}
+
+function buildTopicAngle(word, tag, headline = "") {
+  const w = String(word || "").trim();
+  const cleanHead = String(headline || "")
+    .replace(/[0-9０-９]+[%％円万人件個位回年]/g, "")
+    .replace(/[「」『』()（）【】[\]]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  const context = cleanHead.length >= 6 && cleanHead.length <= 28 ? cleanHead : "";
+  const map = {
+    food: "季節の「" + w + "」って話、さっき聞いた",
+    sky: "「" + w + "」の話を聞いて、ちょっと空を見た",
+    town: "向こうの町で「" + w + "」の話がにぎわってるらしい",
+    art: "町の方で「" + w + "」の催しがあるらしい",
+    science: "遠くの便りに「" + w + "」って載ってたよ",
+    creature: "「" + w + "」のちょっとした便り、聞こえてきた",
+    living: "暮らしの話で「" + w + "」って言葉を聞いた",
+    daily: "さっきの風便りで「" + w + "」って言葉が流れてた",
+  };
+  return {
+    angle: map[tag] || map.daily,
+    context,
+  };
 }
 
 function isCleanWord(w) {
@@ -188,13 +215,15 @@ function isCleanWord(w) {
 function extractTopicsFromRssXml(xmlList, nowIso, maxItems = 20) {
   const seen = new Set();
   const candidates = [];
-  const tagCounts = { sky: 0, food: 0, art: 0, science: 0, town: 0, daily: 0 };
+  const tagCounts = { sky: 0, food: 0, art: 0, science: 0, town: 0, creature: 0, living: 0, daily: 0 };
 
   const push = (word, headline, priority) => {
     const clean = String(word || "").trim();
     if (!isCleanWord(clean) || seen.has(clean)) return;
+    const tag = classifyTopicTag(clean, headline);
+    const { angle, context } = buildTopicAngle(clean, tag, headline);
     seen.add(clean);
-    candidates.push({ word: clean, tag: classifyTopicTag(clean, headline), hint: "今日の風便り", priority });
+    candidates.push({ word: clean, tag, angle, context, hint: "今日の風便り", priority });
   };
 
   for (const xml of xmlList || []) {
@@ -233,15 +262,15 @@ function extractTopicsFromRssXml(xmlList, nowIso, maxItems = 20) {
   const picked = [];
   for (const c of candidates) {
     if (picked.length >= maxItems) break;
-    if (tagCounts[c.tag] >= 5 && picked.length < maxItems - 4) continue;
+    if (tagCounts[c.tag] >= 4 && picked.length < maxItems - 4) continue;
     tagCounts[c.tag] += 1;
-    picked.push({ word: c.word, tag: c.tag, hint: c.hint });
+    picked.push({ word: c.word, tag: c.tag, angle: c.angle, context: c.context, hint: c.hint });
   }
   if (picked.length < maxItems) {
     for (const c of candidates) {
       if (picked.length >= maxItems) break;
       if (picked.some((p) => p.word === c.word)) continue;
-      picked.push({ word: c.word, tag: c.tag, hint: c.hint });
+      picked.push({ word: c.word, tag: c.tag, angle: c.angle, context: c.context, hint: c.hint });
     }
   }
   return { updatedAt: nowIso, items: picked };
@@ -347,37 +376,107 @@ function synthesizeFallbackScene(body) {
   const word = String(body.topic_word || body.memo_text || "").trim();
   const season = String(body.season || "春");
   const phase = String(body.phase || "昼下がり");
+  const intent = String(body.scene_intent || "").trim();
   const r0 = residents[0], r1 = residents[1], r2 = residents[2];
 
-  const lines = word
-    ? [
-        [r0, "さっき風便りで「" + word + "」って言葉を聞いたよ", "idle"],
-        [r1, word + "って、なんだか気になってくる", "idle"],
-        [r2, "……この" + season + "の" + phase + "によく合う言葉", "lookup"],
-      ]
-    : [
-        [r0, "今日もいい" + season + "の" + phase + "だね", "idle"],
-        [r1, "波の音がちょうどいいテンポで響く", "sit"],
-        [r2, "……このままゆっくりしてたい", "lookup"],
-      ];
+  const makeTurn = (idx, text, pose = "idle", emotion = "calm", pause = 0.6, pace = "normal", whisper = false) => {
+    if (idx < 0) {
+      return {
+        speaker_idx: -1,
+        text: "……",
+        pause_before: pause,
+        pace: "slow",
+        pose_hint: "sit",
+        emotion: "calm",
+        whisper: true,
+      };
+    }
+    const r = residents[idx] || r0;
+    const age = Number(r.age) || 24;
+    const sex = Number(r.sex) || 0;
+    const polished = sanitizeJargon(applyChildSafe(cleanJoinVoice(text, tailForVoice(age, sex)), age));
+    return {
+      speaker_idx: Number(r.idx ?? idx),
+      text: polished,
+      pause_before: pause,
+      pace,
+      pose_hint: pose,
+      emotion,
+      whisper,
+    };
+  };
+
+  let turns;
+  let relationNote = "";
+  let unresolvedThread = "";
+  let tensionDelta = 0;
+
+  if (intent === "rift" || intent === "friction") {
+    turns = [
+      makeTurn(0, word ? "さっき「" + word + "」って聞いたけど、どう思う" : "なんだかさっきから、言い方が少し急ぎすぎじゃないかな", "sit", "uneasy", 0.5, "normal"),
+      makeTurn(1, "別に急いでないよ。思ったことを言っただけ", "sit", "uneasy", 0.8, "quick"),
+      makeTurn(-1, "……", "sit", "calm", 3.6, "slow", true),
+      makeTurn(2, "……まあ、波の音でも少し聞いてよう", "lookup", "calm", 1.2, "slow", true),
+      makeTurn(0, "……ん。少しだけ海を見てくる", "idle", "uneasy", 1.1, "slow"),
+    ];
+    relationNote = r0.name + "と" + r1.name + "のあいだに、少し黙る時間が流れた";
+    unresolvedThread = "さっき言いかけたこと";
+    tensionDelta = intent === "rift" ? 0.14 : 0.08;
+  } else if (intent === "mending") {
+    turns = [
+      makeTurn(2, "……さっきの湯呑み、まだちょっと温かかったよ", "sip", "calm", 1.0, "slow"),
+      makeTurn(-1, "……", "sit", "calm", 2.6, "slow", true),
+      makeTurn(0, "……あー、さっきはちょっと言葉が強かったかも", "sit", "shy", 0.9, "normal"),
+      makeTurn(1, "ううん、こっちも聞き返せばよかった", "sit", "shy", 0.7, "normal"),
+      makeTurn(2, "ん、それでいい。風も少しやわらかくなった", "lookup", "warm", 1.2, "slow"),
+    ];
+    relationNote = "ぎこちなさのあと、" + r0.name + "と" + r1.name + "が少しずつ言葉を交わした";
+    tensionDelta = -0.22;
+  } else if (word) {
+    // Strictly mention topic_word ONLY in Turn 0
+    turns = [
+      makeTurn(0, "さっき風便りで「" + word + "」って言葉を聞いたよ", "idle", "curious", 0.4, "normal"),
+      makeTurn(1, "え、それってどういう感じの話なんだろう", "idle", "curious", 0.5, "quick"),
+      makeTurn(2, "……まあ、この" + season + "の" + phase + "とは少し遠い話かも", "lookup", "calm", 1.1, "slow"),
+      makeTurn(0, "あ、でもそう言われたらなんだかお腹すいてきた", "sit", "smile", 0.8, "normal"),
+      makeTurn(1, "話が急にとんだな", "sit", "smile", 0.4, "quick"),
+    ];
+    relationNote = r0.name + "が持ち出した話から、いつの間にか別の雑談になった";
+  } else {
+    turns = [
+      makeTurn(0, "今日もいい" + season + "の" + phase + "だね", "idle", "calm", 0.5, "normal"),
+      makeTurn(1, "ん、波の音がちょうどいい間で響いてる", "sit", "calm", 1.1, "slow"),
+      makeTurn(-1, "……", "sit", "calm", 2.4, "slow", true),
+      makeTurn(2, "このまま少し、何もしないでいたい", "lookup", "warm", 0.9, "slow"),
+    ];
+  }
 
   return {
     source: "cf-worker-fallback",
-    turns: lines.map(([r, text, pose]) => ({
-      speaker_idx: Number(r.idx) || 0,
-      text: sanitizeJargon(applyChildSafe(cleanJoinVoice(text, tailForVoice(Number(r.age) || 24, Number(r.sex) || 0)), Number(r.age) || 24)),
-      pose_hint: pose,
-      emotion: "warm",
-    })),
+    turns,
+    relation_note: sanitizeJargon(relationNote),
+    unresolved_thread: sanitizeJargon(unresolvedThread),
+    tension_delta: tensionDelta,
   };
 }
 
 function extractCandidateJson(data) {
   const parts = data && data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts;
   if (!Array.isArray(parts)) return null;
-  const text = parts.filter((pt) => pt && !pt.thought && typeof pt.text === "string").map((pt) => pt.text).join("").trim();
+  let text = parts.filter((pt) => pt && !pt.thought && typeof pt.text === "string").map((pt) => pt.text).join("").trim();
   if (!text) return null;
-  return JSON.parse(text);
+  // Strip optional markdown code fences (```json ... ``` or ``` ... ```)
+  text = text.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim();
+  try {
+    return JSON.parse(text);
+  } catch (_) {
+    const firstBrace = text.indexOf("{");
+    const lastBrace = text.lastIndexOf("}");
+    if (firstBrace >= 0 && lastBrace > firstBrace) {
+      return JSON.parse(text.slice(firstBrace, lastBrace + 1));
+    }
+    throw _;
+  }
 }
 
 export default {
@@ -397,7 +496,7 @@ export default {
       return jsonResp({
         status: "ok",
         service: "engawa-terrarium",
-        version: "0.2.0",
+        version: "0.3.0",
         default_model: DEFAULT_GEMINI_MODEL,
         asset_ref: (env && env.ASSET_GIT_REF) || "main",
         kv_bound: Boolean(env && env.ENGAWA_TOPICS_KV),
@@ -410,6 +509,9 @@ export default {
           "procedural_furin_soundscape",
           "nighttime_tatami_sleep",
           "obstacle_avoidance_nav",
+          "hybrid_beat_chain_drama",
+          "value_friction_reconciliation",
+          "relation_diary_memory",
         ],
       });
     }
@@ -468,23 +570,64 @@ export default {
       }
 
       const model = resolveModel(env, body.model);
-      const trioDesc = body.residents.map((r, i) =>
-        "[" + i + "] " + String(r.name || "") + "（" + Number(r.age || 24) + "歳・" + (r.sex === 0 ? "女" : "男") + "・気質:" + String(r.archetype || "穏やか") + "・気分:" + String(r.mood || "落ち着いている") + "）"
-      ).join("\n");
+      const trioDesc = body.residents.map((r, i) => {
+        const parts = [
+          "[" + i + "] " + String(r.name || ""),
+          Number(r.age || 24) + "歳・" + (r.sex === 0 ? "女" : "男"),
+          "気質:" + String(r.archetype || "穏やか"),
+          r.persona_trait ? "価値観:" + String(r.persona_trait) : "",
+          r.clash_tendency ? "引っかかり方:" + String(r.clash_tendency) : "",
+          r.speech_habit ? "口癖:" + String(r.speech_habit) : "",
+          r.pet_peeve ? "小さな苦手:" + String(r.pet_peeve) : "",
+          "気分:" + String(r.mood || "落ち着いている"),
+          typeof r.drowsiness === "number" && r.drowsiness > 0.55 ? "少し眠そう" : "",
+          r.spot_area ? "場所:" + String(r.spot_area) : "",
+        ].filter(Boolean);
+        return parts.join(" / ");
+      }).join("\n");
+
+      const rel = body.relation && typeof body.relation === "object" ? body.relation : {};
+      const relStage = String(rel.stage || "calm");
+      const relPair = Array.isArray(rel.rift_pair_names) && rel.rift_pair_names.length === 2
+        ? rel.rift_pair_names.join("と")
+        : "";
+      const relNotes = Array.isArray(rel.recent_notes) ? rel.recent_notes.slice(-4).map((n) => "・" + String(n)).join("\n") : "";
+      const threads = Array.isArray(rel.unresolved_threads) ? rel.unresolved_threads.slice(-3).map((t) => "・" + String(t)).join("\n") : "";
+
+      const intent = String(body.scene_intent || body.trigger || "atmosphere").trim();
       const word = String(body.topic_word || body.memo_text || "").trim();
-      const recent = Array.isArray(body.recent_lines) ? body.recent_lines.slice(-6).join("\n") : "";
+      const angle = String(body.topic_angle || "").trim();
+      const recent = Array.isArray(body.recent_lines) ? body.recent_lines.slice(-8).join("\n") : "";
+
       const prompt = [
-        "あなたは海辺の小さな縁側で暮らす3人の静かな掛け合いを書く脚本家です。",
-        "メタ発言・解説・技術用語・暗いニュース・攻撃的な表現は絶対に入れないでください。",
-        "年齢が15歳未満の人物にはひらがな多めのやさしい言葉を使ってください。",
-        "登場人物:",
+        "あなたは日常系インディーズ映画の脚本家です。海辺の古い縁側で暮らす3人の、飾らない短い一場面を書いてください。",
+        "",
+        "【絶対に守る作法（AIっぽさの排除）】",
+        "1. 毎回きれいにまとめない。教訓・名言・詩的すぎるポエム・全員の納得で締めない。",
+        "2. 3人に均等な回数喋らせない。2人だけで続いて3人目が最後ボソッと入る、誰かが言い直す、途中で脱線して終わる、なども自然に入れる。",
+        "3. 「話題ワード」を使う場合でも、出すのは最初の1発話目（turns[0]）のみ。2発話目以降で同じ単語を繰り返さない。",
+        "4. 言葉は短く日常的に（8〜36文字中心）。言い差し（……、あー、ん、）や小さな勘違い・すれ違いも自然な温度で混ぜる。",
+        "5. 沈黙も演技の一部。気まずい間や波待ちの間があるなら speaker_idx: -1, text: \"……\", pause_before: 2.8〜4.5 のターンを入れる（0〜2個まで）。",
+        "6. 禁止: メタ発言・解説・技術用語・AI/パラメータ/システム/IQ等の語・暗いニュース・過度な暴言。",
+        "7. 15歳未満の人物のセリフはひらがな多め・やさしい語彙にする。",
+        "",
+        "【登場人物】",
         trioDesc,
-        "状況: 季節=" + String(body.season || "春") + ", 時間=" + String(body.phase || "昼下がり") + ", 天気=" + String(body.weather || "晴れ") + ", お茶=" + (body.tea_active ? "あり" : "なし"),
-        word ? "今日のきっかけワード: 「" + word + "」" : "きっかけ: 穏やかな海辺の空気",
-        recent ? "直前の会話:\n" + recent : "",
-        "3〜4発話の自然な短い掛け合い（各発話15〜42文字）をJSONのみで返してください。",
-        "スキーマ: {\"turns\":[{\"speaker_idx\":0,\"text\":\"...\",\"pose_hint\":\"idle|sit|sip|lookup\",\"emotion\":\"warm|calm|curious|smile\"}]}",
-      ].filter(Boolean).join("\n");
+        "",
+        "【現在の空気・関係メモ】",
+        "場面の意図: " + intent + " / 関係段階: " + relStage + (relPair ? "（すれ違い気味の組: " + relPair + "）" : ""),
+        rel.rift_topic ? "前回の引っかかり: " + String(rel.rift_topic) : "",
+        relNotes ? "最近のメモ:\n" + relNotes : "",
+        threads ? "言い残していること:\n" + threads : "",
+        "環境: 季節=" + String(body.season || "春") + ", 時間=" + String(body.phase || "昼下がり") + ", 天気=" + String(body.weather || "晴れ") + ", お茶=" + (body.tea_active ? "あり" : "なし"),
+        word ? "きっかけワード（1発話目のみ使用可）: 「" + word + "」" + (angle ? "（切り口: " + angle + "）" : "") : "きっかけ: 特別な話題なし（その場の空気・手元・過去の記憶から）",
+        recent ? "直前の会話（繰り返さないこと）:\n" + recent : "",
+        "",
+        "【出力】",
+        "5〜9ターンのJSONのみ（コードフェンス不要）。",
+        'スキーマ: {"turns":[{"speaker_idx":0,"text":"...","pause_before":0.6,"pace":"quick|normal|slow","pose_hint":"idle|sit|sip|lookup","emotion":"warm|calm|curious|smile|uneasy|shy","whisper":false}],"relation_note":"この場面の1行メモ（なければ空文字）","unresolved_thread":"言い残した話題（なければ空文字）","tension_delta":0.0}',
+        "tension_delta は -0.35〜0.30 の範囲（摩擦・気まずさは正、お茶や雨宿りや歩み寄りは負、普段は 0.0 付近）。",
+      ].filter((line) => line !== undefined && line !== null).join("\n");
 
       try {
         const gRes = await fetchWithTimeout(
@@ -494,27 +637,48 @@ export default {
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
               contents: [{ role: "user", parts: [{ text: prompt }] }],
-              generationConfig: { responseMimeType: "application/json", temperature: 0.9, maxOutputTokens: 480 },
+              generationConfig: { responseMimeType: "application/json", temperature: 0.95, maxOutputTokens: 1100 },
             }),
           },
-          6000
+          10000
         );
         if (gRes.ok) {
           const gData = await gRes.json();
           const parsed = extractCandidateJson(gData);
           if (parsed && Array.isArray(parsed.turns) && parsed.turns.length >= 2) {
-            const safeTurns = parsed.turns.slice(0, 5).map((t) => {
-              const idx = Math.max(0, Math.min(2, Math.trunc(Number(t.speaker_idx) || 0)));
+            const safeTurns = parsed.turns.slice(0, 9).map((t) => {
+              const rawIdx = Math.trunc(Number(t.speaker_idx));
+              const isSilence = rawIdx === -1;
+              const idx = isSilence ? -1 : Math.max(0, Math.min(2, Number.isFinite(rawIdx) ? rawIdx : 0));
+              const pause = Math.max(0, Math.min(6.0, Number(t.pause_before) || (isSilence ? 3.2 : 0.6)));
+              const pace = ["quick", "normal", "slow"].includes(t.pace) ? t.pace : (isSilence ? "slow" : "normal");
+              const pose = ["idle", "sit", "sip", "lookup"].includes(t.pose_hint) ? t.pose_hint : (isSilence ? "sit" : "idle");
+              const emotion = ["warm", "calm", "curious", "smile", "uneasy", "shy"].includes(t.emotion) ? t.emotion : "calm";
+              const whisper = Boolean(t.whisper || isSilence);
+              if (isSilence) {
+                return { speaker_idx: -1, text: "……", pause_before: pause, pace: "slow", pose_hint: "sit", emotion: "calm", whisper: true };
+              }
               const r = body.residents[idx];
               return {
                 speaker_idx: idx,
                 text: sanitizeJargon(applyChildSafe(String(t.text || "").trim(), Number(r.age) || 24)),
-                pose_hint: ["idle", "sit", "sip", "lookup"].includes(t.pose_hint) ? t.pose_hint : "idle",
-                emotion: String(t.emotion || "calm"),
+                pause_before: pause,
+                pace,
+                pose_hint: pose,
+                emotion,
+                whisper,
               };
-            }).filter((t) => t.text.length > 0);
+            }).filter((t) => t.speaker_idx === -1 || t.text.length > 0);
             if (safeTurns.length >= 2) {
-              return jsonResp({ source: "gemini:" + model, turns: safeTurns });
+              const rawTd = Number(parsed.tension_delta);
+              const tensionDelta = Number.isFinite(rawTd) ? Math.max(-0.5, Math.min(0.5, rawTd)) : 0;
+              return jsonResp({
+                source: "gemini:" + model,
+                turns: safeTurns,
+                relation_note: sanitizeJargon(String(parsed.relation_note || "").trim().slice(0, 48)),
+                unresolved_thread: sanitizeJargon(String(parsed.unresolved_thread || "").trim().slice(0, 24)),
+                tension_delta: tensionDelta,
+              });
             }
           }
         }

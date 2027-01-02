@@ -484,17 +484,125 @@ export function shouldResidentSleep(r, daySeconds) {
   return hr >= bedHr || hr < wakeHr;
 }
 
+export const VALUE_AXES = [
+  {
+    key: 'pace',
+    a: { id: 'planner', label: '段取り派', trait: '予定や手順を先に決めておくと安心する', clash: '行き当たりばったりを見ると少しそわそわする' },
+    b: { id: 'wanderer', label: '行き当たりばったり', trait: 'その場の風向きでふらっと決めるのが好き', clash: '細かく決められると息が詰まりそうになる' },
+  },
+  {
+    key: 'things',
+    a: { id: 'mender', label: '古い物好き', trait: '古い道具を直して長く使うのが好き', clash: 'すぐ買い替えようとする話に少し引っかかる' },
+    b: { id: 'novel', label: '新しい物好き', trait: '町から届く新しい道具や流行に目がない', clash: '昔ながらにこだわりすぎるとつい茶化したくなる' },
+  },
+  {
+    key: 'rhythm',
+    a: { id: 'earlybird', label: '朝型', trait: '朝いちばんの涼しい空気を大事にしている', clash: '夜更かしや昼まで寝る話に小言が出がち' },
+    b: { id: 'nightowl', label: '夜更かし', trait: '夜の静かな時間になると頭が冴えてくる', clash: '早起きの自慢を聞くとつい目をそらす' },
+  },
+  {
+    key: 'taste',
+    a: { id: 'plain', label: '素朴派', trait: '濃い味付けより、素材そのままの素朴さが好き', clash: '凝った流行りの食べ物の話を半信半疑で聞く' },
+    b: { id: 'treat', label: '甘味・贅沢好き', trait: 'たまには変わった甘いものやご馳走を楽しみたい', clash: '質素すぎる話だとちょっと物足りなくなる' },
+  },
+  {
+    key: 'talk',
+    a: { id: 'direct', label: 'はっきり言う派', trait: '思ったことは遠回しにせずそのまま口にする', clash: '濁した返事をされると少しもどかしくなる' },
+    b: { id: 'soft', label: 'ぼかす派', trait: '角が立たないように言葉を柔らかく選びたい', clash: 'ズバッと言われすぎると黙り込んでしまう' },
+  },
+  {
+    key: 'horizon',
+    a: { id: 'homebody', label: '縁側派', trait: '遠くへ行くより、この海辺の毎日が一番落ち着く', clash: '遠くの町の話ばかり続くと少し寂しくなる' },
+    b: { id: 'faraway', label: '遠出派', trait: 'いつかは海の向こうの知らない町を歩いてみたい', clash: 'ずっとここでいいと言われると少しむず痒い' },
+  },
+];
+
+export const SPEECH_HABITS = [
+  '「まあ、それはそうだけど」と一度引く',
+  '話の途中で空や海を見て間が空く',
+  '気になることがあると「え、それって…」とすぐ聞き返す',
+  '照れると「べつに」と短く切る',
+  '昔のことを「たしか前の…」と曖昧に思い出す',
+  'うなずくときに「ん、」と小さく入る',
+  'お茶や食べ物の話になると少し前のめりになる',
+  '言葉に詰まると「なんだっけ、ほら…」と探す',
+];
+
+export const PET_PEEVES = [
+  'お茶がぬるくなるとちょっと気になる',
+  '履物の向きがそろっていないと直したくなる',
+  '同じ話を二度聞かれると少し黙る',
+  '話の途中で急かされると黙り込みがち',
+  '雨の前は少し眠くなりやすい',
+  '珍しい食べ物の名前をうっかり言い間違える',
+  '風鈴が鳴りやむと少し寂しくなる',
+  '熱い湯呑みを持つのが少し苦手',
+];
+
+export const RELATION_STAGE_LABELS = {
+  calm: '穏やかにほどけている',
+  friction: '少しだけ話が噛み合わない気配',
+  rift: 'ちょっと気まずい沈黙が混じる',
+  mending: 'ぎこちなさが少しずつほどけている',
+};
+
+function _shuffleWithRng(arr, rng) {
+  const out = arr.slice();
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [out[i], out[j]] = [out[j], out[i]];
+  }
+  return out;
+}
+
+export function assignDefaultTraits(residents, seed = 2027) {
+  if (!Array.isArray(residents) || residents.length !== 3) return { riftPair: [0, 1], mediatorIdx: 2 };
+  const rng = mulberry32((seed >>> 0) ^ 0x517cc1b7);
+  const axes = _shuffleWithRng(VALUE_AXES, rng);
+  const clashAxis = axes[0];
+  const thirdAxis = axes[1];
+  const slots = _shuffleWithRng([0, 1, 2], rng); // [poleA, poleB, mediator]
+  const habitPool = _shuffleWithRng(SPEECH_HABITS, rng);
+  const peevePool = _shuffleWithRng(PET_PEEVES, rng);
+  const thirdPole = rng() < 0.5 ? 'a' : 'b';
+
+  const specs = {};
+  specs[slots[0]] = { axis: clashAxis, pole: 'a' };
+  specs[slots[1]] = { axis: clashAxis, pole: 'b' };
+  specs[slots[2]] = { axis: thirdAxis, pole: thirdPole };
+
+  for (let i = 0; i < 3; i++) {
+    const r = residents[i];
+    if (!r) continue;
+    const sp = specs[i];
+    const pObj = sp.axis[sp.pole];
+    if (!r.valueAxisKey) r.valueAxisKey = sp.axis.key;
+    if (!r.valuePole) r.valuePole = sp.pole;
+    if (!r.valueLabel) r.valueLabel = pObj.label;
+    if (!r.personaTrait) r.personaTrait = pObj.trait;
+    if (!r.clashTendency) r.clashTendency = pObj.clash;
+    if (!r.speechHabit) r.speechHabit = habitPool[i];
+    if (!r.petPeeve) r.petPeeve = peevePool[i];
+  }
+  return _detectClashPair(residents);
+}
+
+function _detectClashPair(residents) {
+  for (let i = 0; i < 3; i++) {
+    for (let j = i + 1; j < 3; j++) {
+      if (residents[i].valueAxisKey && residents[i].valueAxisKey === residents[j].valueAxisKey && residents[i].valuePole !== residents[j].valuePole) {
+        const mediatorIdx = [0, 1, 2].find((k) => k !== i && k !== j) ?? 2;
+        return { riftPair: [i, j], mediatorIdx };
+      }
+    }
+  }
+  return { riftPair: [0, 1], mediatorIdx: 2 };
+}
+
 export function generateRandomTrio(seed = 2027) {
   const rng = mulberry32(seed >>> 0);
   const pickIdx = (len) => Math.floor(rng() * len);
-  const shuffle = (arr) => {
-    const out = arr.slice();
-    for (let i = out.length - 1; i > 0; i--) {
-      const j = Math.floor(rng() * (i + 1));
-      [out[i], out[j]] = [out[j], out[i]];
-    }
-    return out;
-  };
+  const shuffle = (arr) => _shuffleWithRng(arr, rng);
 
   // Guarantee mixed sex: at least 1 female (0) and 1 male (1)
   const sexes = shuffle([0, 1, rng() < 0.5 ? 0 : 1]);
@@ -510,7 +618,7 @@ export function generateRandomTrio(seed = 2027) {
   let fi = 0;
   let mi = 0;
 
-  return [0, 1, 2].map((i) => {
+  const trio = [0, 1, 2].map((i) => {
     const sex = sexes[i];
     const br = chosenBrackets[i];
     const age = br.min + Math.floor(rng() * (br.max - br.min + 1));
@@ -529,6 +637,13 @@ export function generateRandomTrio(seed = 2027) {
       archetypeKey: arch.key,
       archetypeLabel: arch.label,
       archetypeDesc: arch.desc,
+      valueAxisKey: '',
+      valuePole: '',
+      valueLabel: '',
+      personaTrait: '',
+      clashTendency: '',
+      speechHabit: '',
+      petPeeve: '',
       appearanceSeed: Math.floor(rng() * 0xffffff) + 1,
       tunicIdx: tunicPool[i],
       scarfIdx: scarfPool[i],
@@ -554,6 +669,8 @@ export function generateRandomTrio(seed = 2027) {
       speaking: false,
     };
   });
+  assignDefaultTraits(trio, seed);
+  return trio;
 }
 
 export class EngawaWorld {
@@ -561,6 +678,7 @@ export class EngawaWorld {
     this.seed = seed >>> 0;
     this.rng = mulberry32(this.seed ^ 0x9e3779b9);
     this.residents = generateRandomTrio(this.seed);
+    const pairInfo = _detectClashPair(this.residents);
     this.dayCount = 1;
     this.daySeconds = typeof opts.daySeconds === 'number' ? opts.daySeconds : 39600; // 11:00 sunlit late morning
     this.season = opts.season || 1; // 1=春, 2=夏, 3=秋, 4=冬
@@ -568,6 +686,16 @@ export class EngawaWorld {
     this.epoch = opts.epoch ?? 40;
     this.epochAccumSec = 0;
     this.pairAffinity = [0.18, 0.12, 0.16]; // [AB, BC, CA]
+    this.relation = {
+      stage: 'calm',
+      tension: 0.12,
+      riftPair: pairInfo.riftPair.slice(),
+      mediatorIdx: pairInfo.mediatorIdx,
+      riftTopic: '',
+      scenesInStage: 0,
+      notes: [],
+      unresolvedThreads: [],
+    };
     this.teaTimer = 0;
     this.teaCups = 0;
     this.chimeRingTimer = 0;
@@ -615,6 +743,96 @@ export class EngawaWorld {
     if (a === b) return;
     const idx = this.getPairIndex(a, b);
     this.pairAffinity[idx] = Math.max(-1, Math.min(1, this.pairAffinity[idx] + delta));
+  }
+
+  pushRelationNote(text) {
+    const clean = String(text || '').replace(/[\r\n\t]+/g, ' ').trim().slice(0, 48);
+    if (!clean) return;
+    if (this.relation.notes.length > 0 && this.relation.notes[0].text === clean) return;
+    const ph = this.getTimePhase();
+    this.relation.notes.unshift({
+      text: clean,
+      day: this.dayCount,
+      season: this.season,
+      phaseLabel: ph.label,
+    });
+    if (this.relation.notes.length > 8) this.relation.notes.length = 8;
+  }
+
+  pushUnresolvedThread(thread) {
+    if (!thread || !thread.topic) return;
+    const topic = String(thread.topic).trim().slice(0, 22);
+    if (!topic) return;
+    if (this.relation.unresolvedThreads.some((t) => t.topic === topic)) return;
+    this.relation.unresolvedThreads.unshift({
+      topic,
+      angle: String(thread.angle || '').trim().slice(0, 32),
+      speakerIdx: Number.isInteger(thread.speakerIdx) ? Math.max(0, Math.min(2, thread.speakerIdx)) : 0,
+      tag: String(thread.tag || 'daily'),
+      ageScenes: 0,
+    });
+    if (this.relation.unresolvedThreads.length > 4) this.relation.unresolvedThreads.length = 4;
+  }
+
+  consumeUnresolvedThread() {
+    const idx = this.relation.unresolvedThreads.findIndex((t) => (t.ageScenes || 0) >= 1);
+    if (idx < 0) return null;
+    return this.relation.unresolvedThreads.splice(idx, 1)[0];
+  }
+
+  ageUnresolvedThreads() {
+    for (const t of this.relation.unresolvedThreads) t.ageScenes = (t.ageScenes || 0) + 1;
+    this.relation.unresolvedThreads = this.relation.unresolvedThreads.filter((t) => (t.ageScenes || 0) <= 8);
+  }
+
+  applyRelationShift(delta, opts = {}) {
+    const d = Number(delta) || 0;
+    const prevStage = this.relation.stage;
+    this.relation.tension = Math.max(0, Math.min(1, this.relation.tension + d));
+    const t = this.relation.tension;
+    if (Array.isArray(opts.pair) && opts.pair.length === 2) {
+      this.relation.riftPair = opts.pair.slice(0, 2);
+      this.relation.mediatorIdx = [0, 1, 2].find((k) => !this.relation.riftPair.includes(k)) ?? 2;
+    }
+    let nextStage = prevStage;
+    if (t >= 0.62) {
+      nextStage = 'rift';
+      if (opts.topic) this.relation.riftTopic = String(opts.topic).slice(0, 24);
+      if (prevStage !== 'rift') {
+        const [pa, pb] = this.relation.riftPair;
+        if (this.residents[pa]) this.residents[pa].gutTone = Math.max(-0.8, this.residents[pa].gutTone - 0.24);
+        if (this.residents[pb]) {
+          this.residents[pb].gutTone = Math.max(-0.8, this.residents[pb].gutTone - 0.24);
+          if (!this.isAllAsleep() && this.weather !== 2 && !this.residents[pb].asleep) {
+            const awayOptions = ['bench_0', 'shore_0', 'garden_0'];
+            const awaySpot = awayOptions[this.residents[pb].idx % awayOptions.length];
+            this._setTargetSpot(this.residents[pb], awaySpot);
+            this.residents[pb].dwellSec = 26;
+          }
+        }
+      }
+    } else if ((prevStage === 'rift' || opts.forceMending) && d < 0) {
+      nextStage = t < 0.16 ? 'calm' : 'mending';
+    } else if (prevStage === 'mending' && d <= 0 && this.relation.scenesInStage < 2 && t >= 0.16) {
+      nextStage = 'mending';
+    } else if (t >= 0.30) {
+      nextStage = 'friction';
+    } else {
+      nextStage = 'calm';
+      if (t < 0.15) this.relation.riftTopic = '';
+    }
+    if (nextStage !== prevStage) {
+      this.relation.stage = nextStage;
+      this.relation.scenesInStage = 0;
+    }
+    if (opts.note) this.pushRelationNote(opts.note);
+  }
+
+  softenTension(amount, noteText = '') {
+    this.applyRelationShift(-Math.abs(amount), { note: noteText, forceMending: this.relation.stage === 'rift' });
+    for (const r of this.residents) {
+      r.gutTone = Math.min(0.8, r.gutTone + 0.12);
+    }
   }
 
   recordCollectiveEvent(eventId, count = 1) {
@@ -701,6 +919,9 @@ export class EngawaWorld {
     if (this.isAllAsleep()) {
       return { sleeping: true };
     }
+    if (this.relation.tension >= 0.28) {
+      this.softenTension(0.38, '温かいお茶を挟んで、少しだけ肩の力が抜けた');
+    }
     this.assignGathering('table', 'sip', 34);
     for (const r of this.residents) {
       r.warmth = Math.min(1, r.warmth + 0.16);
@@ -737,7 +958,12 @@ export class EngawaWorld {
     const allAsleep = this.isAllAsleep();
     if (this.weather === 2) {
       this.recordCollectiveEvent(EVENT_IDS.rain_shelter, 1);
-      if (!allAsleep) this.assignGathering('engawa', 'sit', 38);
+      if (!allAsleep) {
+        if (this.relation.tension >= 0.28) {
+          this.softenTension(0.26, '雨宿りで縁側に並んだら、ぎこちなさが少し薄れた');
+        }
+        this.assignGathering('engawa', 'sit', 38);
+      }
       this.pushMemory('weather', '通り雨を縁側でやり過ごした');
     } else if (this.weather === 3) {
       if (!allAsleep) {
@@ -781,6 +1007,9 @@ export class EngawaWorld {
       this._goodnightSentToday = false;
       this._morningWakeSentToday = true;
       this.recordCollectiveEvent(EVENT_IDS.morning_sun, 1);
+      if (this.relation.tension >= 0.24) {
+        this.softenTension(0.45, '一晩ぐっすり眠ったら、昨日の引っかかりが少し遠くなった');
+      }
       for (const r of this.residents) {
         r.asleep = false;
         this._setTargetSpot(r, `engawa_${r.idx}`);
@@ -855,6 +1084,16 @@ export class EngawaWorld {
     if (shouldResidentSleep(r, this.daySeconds)) return `bed_${r.idx}`;
     if (this.weather === 2) return `engawa_${r.idx}`;
     if (this.teaTimer > 8 || (this.memoTimer > 12 && !this.memoRead)) return `table_${r.idx}`;
+    // When slightly estranged, avoid sitting right in the same area as the other person
+    if (this.relation.stage === 'rift' && this.relation.riftPair.includes(r.idx)) {
+      const otherIdx = this.relation.riftPair.find((k) => k !== r.idx);
+      const other = this.residents[otherIdx];
+      const otherArea = other ? (SPOTS[other.targetSpot]?.area || '') : '';
+      const apartChoices = ['bench_0', 'shore_0', 'shore_1', 'garden_0', 'chime_0', `engawa_${r.idx}`];
+      const occupiedApart = new Set(this.residents.filter((o) => o.idx !== r.idx).map((o) => o.targetSpot));
+      const freeApart = apartChoices.filter((s) => !occupiedApart.has(s) && SPOTS[s]?.area !== otherArea);
+      if (freeApart.length > 0) return freeApart[Math.floor(this.rng() * freeApart.length)];
+    }
     if (this.isFireLit() && this.rng() < 0.72) return `fire_${r.idx}`;
     const choices = [
       `engawa_${r.idx}`,
@@ -932,6 +1171,9 @@ export class EngawaWorld {
         if (next === 2) {
           this.recordCollectiveEvent(EVENT_IDS.rain_shelter, 1);
           if (!this.isAllAsleep()) {
+            if (this.relation.tension >= 0.28) {
+              this.softenTension(0.26, '雨宿りで縁側に並んだら、ぎこちなさが少し薄れた');
+            }
             this.assignGathering('engawa', 'sit', 34);
             this.pendingTrigger = { kind: 'offering_weather', weather: 2, label: WEATHER_NAMES[2] };
           }
@@ -972,6 +1214,9 @@ export class EngawaWorld {
           this._morningWakeSentToday = true;
           this._goodnightSentToday = false;
           this.recordCollectiveEvent(EVENT_IDS.morning_sun, 1);
+          if (this.relation.tension >= 0.24) {
+            this.softenTension(0.45, '一晩ぐっすり眠ったら、昨日の引っかかりが少し遠くなった');
+          }
           this.pendingTrigger = { kind: 'morning_wake', label: 'おはよう' };
         }
       }
@@ -1140,6 +1385,17 @@ export class EngawaWorld {
       twilight: ph.twilight,
       epoch: this.epoch,
       pairAffinity: this.pairAffinity.slice(),
+      relation: {
+        stage: this.relation.stage,
+        stageLabel: RELATION_STAGE_LABELS[this.relation.stage] || RELATION_STAGE_LABELS.calm,
+        tension: this.relation.tension,
+        riftPair: this.relation.riftPair.slice(),
+        mediatorIdx: this.relation.mediatorIdx,
+        riftTopic: this.relation.riftTopic,
+        scenesInStage: this.relation.scenesInStage,
+        notes: this.relation.notes.slice(0, 8),
+        unresolvedThreads: this.relation.unresolvedThreads.slice(0, 4),
+      },
       teaTimer: this.teaTimer,
       teaCups: this.teaCups,
       chimeRingTimer: this.chimeRingTimer,
@@ -1160,6 +1416,13 @@ export class EngawaWorld {
         archetypeKey: r.archetypeKey,
         archetypeLabel: r.archetypeLabel,
         archetypeDesc: r.archetypeDesc,
+        valueAxisKey: r.valueAxisKey,
+        valuePole: r.valuePole,
+        valueLabel: r.valueLabel,
+        personaTrait: r.personaTrait,
+        clashTendency: r.clashTendency,
+        speechHabit: r.speechHabit,
+        petPeeve: r.petPeeve,
         appearanceSeed: r.appearanceSeed,
         tunicIdx: r.tunicIdx,
         scarfIdx: r.scarfIdx,
@@ -1184,7 +1447,7 @@ export class EngawaWorld {
 
   serialize() {
     return {
-      v: 1,
+      v: 2,
       seed: this.seed,
       dayCount: this.dayCount,
       daySeconds: this.daySeconds,
@@ -1192,6 +1455,16 @@ export class EngawaWorld {
       weather: this.weather,
       epoch: this.epoch,
       pairAffinity: this.pairAffinity,
+      relation: {
+        stage: this.relation.stage,
+        tension: this.relation.tension,
+        riftPair: this.relation.riftPair,
+        mediatorIdx: this.relation.mediatorIdx,
+        riftTopic: this.relation.riftTopic,
+        scenesInStage: this.relation.scenesInStage,
+        notes: this.relation.notes.slice(0, 8),
+        unresolvedThreads: this.relation.unresolvedThreads.slice(0, 4),
+      },
       teaTimer: this.teaTimer,
       memoText: this.memoText,
       memoTimer: this.memoTimer,
@@ -1206,6 +1479,13 @@ export class EngawaWorld {
         archetypeKey: r.archetypeKey,
         archetypeLabel: r.archetypeLabel,
         archetypeDesc: r.archetypeDesc,
+        valueAxisKey: r.valueAxisKey,
+        valuePole: r.valuePole,
+        valueLabel: r.valueLabel,
+        personaTrait: r.personaTrait,
+        clashTendency: r.clashTendency,
+        speechHabit: r.speechHabit,
+        petPeeve: r.petPeeve,
         appearanceSeed: r.appearanceSeed,
         tunicIdx: r.tunicIdx,
         scarfIdx: r.scarfIdx,
@@ -1222,7 +1502,7 @@ export class EngawaWorld {
   }
 
   static deserialize(data) {
-    if (!data || data.v !== 1 || !Array.isArray(data.residents) || data.residents.length !== 3) return null;
+    if (!data || (data.v !== 1 && data.v !== 2) || !Array.isArray(data.residents) || data.residents.length !== 3) return null;
     const w = new EngawaWorld(data.seed || 2027, {
       daySeconds: data.daySeconds,
       season: data.season || 1,
@@ -1256,6 +1536,13 @@ export class EngawaWorld {
         archetypeKey: String(rd.archetypeKey || 'calm'),
         archetypeLabel: String(rd.archetypeLabel || '穏やか'),
         archetypeDesc: String(rd.archetypeDesc || ''),
+        valueAxisKey: String(rd.valueAxisKey || ''),
+        valuePole: rd.valuePole === 'b' ? 'b' : (rd.valuePole === 'a' ? 'a' : ''),
+        valueLabel: String(rd.valueLabel || ''),
+        personaTrait: String(rd.personaTrait || ''),
+        clashTendency: String(rd.clashTendency || ''),
+        speechHabit: String(rd.speechHabit || ''),
+        petPeeve: String(rd.petPeeve || ''),
         appearanceSeed: (rd.appearanceSeed >>> 0) || (i * 997 + 17),
         tunicIdx: Math.max(0, Math.min(7, Math.trunc(rd.tunicIdx ?? i))),
         scarfIdx: Math.max(0, Math.min(5, Math.trunc(rd.scarfIdx ?? i))),
@@ -1281,6 +1568,34 @@ export class EngawaWorld {
         speaking: false,
       };
     });
+    const pairInfo = assignDefaultTraits(w.residents, w.seed);
+    if (data.relation && typeof data.relation === 'object') {
+      const stage = RELATION_STAGE_LABELS[data.relation.stage] ? data.relation.stage : 'calm';
+      const rp = Array.isArray(data.relation.riftPair) && data.relation.riftPair.length === 2
+        ? data.relation.riftPair.map((v) => Math.max(0, Math.min(2, Math.trunc(v))))
+        : pairInfo.riftPair;
+      w.relation = {
+        stage,
+        tension: Math.max(0, Math.min(1, Number(data.relation.tension) || 0.12)),
+        riftPair: rp,
+        mediatorIdx: [0, 1, 2].find((k) => !rp.includes(k)) ?? pairInfo.mediatorIdx,
+        riftTopic: String(data.relation.riftTopic || '').slice(0, 24),
+        scenesInStage: Math.max(0, Math.trunc(data.relation.scenesInStage || 0)),
+        notes: Array.isArray(data.relation.notes) ? data.relation.notes.slice(0, 8) : [],
+        unresolvedThreads: Array.isArray(data.relation.unresolvedThreads) ? data.relation.unresolvedThreads.slice(0, 4) : [],
+      };
+    } else {
+      w.relation = {
+        stage: 'calm',
+        tension: 0.12,
+        riftPair: pairInfo.riftPair.slice(),
+        mediatorIdx: pairInfo.mediatorIdx,
+        riftTopic: '',
+        scenesInStage: 0,
+        notes: [],
+        unresolvedThreads: [],
+      };
+    }
     for (const r of w.residents) {
       if (r.targetSpot !== r.spot) w._setTargetSpot(r, r.targetSpot);
     }
