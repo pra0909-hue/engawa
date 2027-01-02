@@ -9,10 +9,10 @@ import {
   COTTAGE_Y, SPOTS, spotWorldY, YARD_OBSTACLES, signedDistObstacle,
   VALUE_AXES,
 } from '../web/js/riverbed.js';
-import { extractTopicsFromRssXml, DARK_NEWS_RE } from '../web/js/topics.js';
+import { extractTopicsFromRssXml, DARK_NEWS_RE, DailyTopicBank } from '../web/js/topics.js';
 import { MINI_DRAMAS } from '../web/js/scenes_offline.js';
 import {
-  composeOfflineScene, cleanJoinVoice, countKanji, FORBIDDEN_TERMS,
+  composeOfflineScene, cleanJoinVoice, countKanji, FORBIDDEN_TERMS, EngawaConversationDirector,
 } from '../web/js/conversation.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -42,7 +42,8 @@ assert.equal(rbOld.log.size, 0, 'GC must remove expired epochs');
 
 // 2. Random trio diversity & opposing value-axis trait checks across 20 seeds
 assert.ok(VALUE_AXES.length === 6);
-assert.ok(MINI_DRAMAS.length >= 34, `expected >= 34 handcrafted dramas, got ${MINI_DRAMAS.length}`);
+assert.ok(MINI_DRAMAS.length >= 37, `expected >= 37 handcrafted dramas, got ${MINI_DRAMAS.length}`);
+assert.ok(MINI_DRAMAS.filter((d) => d.intent === 'rift').length >= 3, 'expected >= 3 dedicated rift dramas');
 for (let seed = 100; seed < 120; seed++) {
   const trio = generateRandomTrio(seed * 73);
   assert.equal(trio.length, 3);
@@ -365,4 +366,53 @@ assert.equal(rSrc.includes('#version 300 es'), false, 'must omit #version 300 es
 assert.equal((rSrc.match(/precision highp float;/g) || []).length, 4, 'must declare precision in all 4 GLSL3 shaders');
 assert.ok(fs.existsSync(path.join(ROOT, 'web/vendor/three.module.min.js')), 'Three.js must be vendored');
 
-console.log(`ENGAWA v0.3 contract tests PASSED: Riverbed deterministic, 20 trios opposing-axis OK, ${MINI_DRAMAS.length} dramas, ${sceneTotal} scenes grammar/child-safe/silence(${silenceBeats})/quick(${quickBeats}), 40 word-stuffing checks OK, rift/thaw/diary/v1-v2 OK, 8-tag RSS hygiene OK (${ext.items.length} words), ${navPairs.length} nav routes 0-clipping, sleep/wake OK, GLSL3 OK.`);
+// 13. 10-minute director soak test (no consecutive duplicate dramaId + organic rift->mending recovery)
+const soakBank = new DailyTopicBank();
+const soakW = new EngawaWorld(2027, { daySeconds: 36000 });
+const seenDramaSeq = [];
+let lastCompletedDrama = '';
+const soakDir = new EngawaConversationDirector(soakBank, {
+  onSceneComplete: () => {
+    const cur = soakDir.recentDramaIds[0] || '';
+    if (cur && cur !== lastCompletedDrama) {
+      seenDramaSeq.push(cur);
+    } else if (cur && cur === lastCompletedDrama) {
+      seenDramaSeq.push(cur);
+    }
+    lastCompletedDrama = cur;
+  },
+});
+let prevDramaSeen = '';
+const origRemember = soakDir._rememberDrama.bind(soakDir);
+soakDir._rememberDrama = (id) => {
+  if (id) {
+    assert.notEqual(id, prevDramaSeen, `consecutive duplicate dramaId detected: ${id}`);
+    prevDramaSeen = id;
+  }
+  origRemember(id);
+};
+for (let i = 0; i < 12000; i++) {
+  if (soakW.daySeconds > 72000) soakW.daySeconds = 36000; // keep daytime for active dialogue soak
+  soakW.step(0.05);
+  soakDir.step(0.05, soakW, { apiKey: '' }, false);
+}
+assert.ok(soakDir.sceneCount >= 8, `expected >= 8 soak scenes, got ${soakDir.sceneCount}`);
+
+// Organic rift -> mending recovery without user offerings
+const recW = new EngawaWorld(4044, { daySeconds: 36000 });
+recW.applyRelationShift(0.65, { note: '少し気まずくなった', topic: '段取り' });
+assert.equal(recW.relation.stage, 'rift');
+const recDir = new EngawaConversationDirector(soakBank, {});
+let recoveredToMendingOrCalm = false;
+for (let i = 0; i < 8000; i++) {
+  if (recW.daySeconds > 72000) recW.daySeconds = 36000;
+  recW.step(0.05);
+  recDir.step(0.05, recW, { apiKey: '' }, false);
+  if (recW.relation.stage === 'mending' || recW.relation.stage === 'calm') {
+    recoveredToMendingOrCalm = true;
+    break;
+  }
+}
+assert.equal(recoveredToMendingOrCalm, true, `expected organic rift->mending/calm recovery, stayed ${recW.relation.stage} (t=${recW.relation.tension.toFixed(2)})`);
+
+console.log(`ENGAWA v0.3 contract tests PASSED: Riverbed deterministic, 20 trios opposing-axis OK, ${MINI_DRAMAS.length} dramas, ${sceneTotal} scenes grammar/child-safe/silence(${silenceBeats})/quick(${quickBeats}), 40 word-stuffing checks OK, rift/thaw/diary/v1-v2 OK, 8-tag RSS hygiene OK (${ext.items.length} words), ${navPairs.length} nav routes 0-clipping, sleep/wake OK, GLSL3 OK, 10m soak (${soakDir.sceneCount} scenes, no repeat) + organic rift recovery OK.`);

@@ -524,6 +524,50 @@ export const MINI_DRAMAS = [
       ['a', 'ふふ、じゃあゆっくり目をさまそうか', { pauseBefore: 0.7, pace: 'normal', pose: 'sit', emotion: 'warm' }],
     ],
   },
+
+  // --- Dedicated Rift Mini-Dramas (3: sitting apart, gentle 3rd-person mediator easing) ---
+  {
+    id: 'rift_01',
+    intent: 'rift',
+    eventId: EVENT_IDS.quiet_silence,
+    tensionDelta: -0.04,
+    note: '{A}と{B}はすこし離れて座り、{M}が静かにあいだをとりもった',
+    beats: [
+      ['s', '……', { pauseBefore: 3.6, pace: 'slow', whisper: true }],
+      ['m', '……あのさ、お茶のおかわり、まだ少し残ってるよ', { pauseBefore: 1.0, pace: 'slow', pose: 'sip', emotion: 'calm', whisper: true }],
+      ['a', '……あ、今はいい。ありがと', { pauseBefore: 0.9, pace: 'slow', pose: 'sit', emotion: 'uneasy', whisper: true }],
+      ['b', '……こっちも、あとでいいや', { pauseBefore: 1.0, pace: 'slow', pose: 'lookup', emotion: 'uneasy', whisper: true }],
+      ['m', 'ん、分かった。急がなくていいからね', { pauseBefore: 1.1, pace: 'slow', pose: 'lookup', emotion: 'warm', whisper: true }],
+    ],
+  },
+  {
+    id: 'rift_02',
+    intent: 'rift',
+    eventId: EVENT_IDS.quiet_silence,
+    tensionDelta: -0.04,
+    note: 'ぎこちない静けさのなか、{M}が海の色に話をそらしてくれた',
+    beats: [
+      ['a', '……', { pauseBefore: 1.2, pace: 'slow', pose: 'lookup', emotion: 'uneasy', whisper: true }],
+      ['s', '……', { pauseBefore: 3.9, pace: 'slow', whisper: true }],
+      ['m', 'あ……むこうの水平線、今日ずいぶんくっきり見えるね', { pauseBefore: 0.9, pace: 'slow', pose: 'lookup', emotion: 'calm', whisper: true }],
+      ['b', '……そうだね。さっきよりはっきりしてる', { pauseBefore: 1.1, pace: 'slow', pose: 'lookup', emotion: 'calm', whisper: true }],
+      ['a', '……ん', { pauseBefore: 1.2, pace: 'slow', pose: 'sit', emotion: 'shy', whisper: true }],
+    ],
+  },
+  {
+    id: 'rift_03',
+    intent: 'rift',
+    eventId: EVENT_IDS.quiet_silence,
+    tensionDelta: -0.04,
+    note: '言葉少なな縁側で、{M}の小さなひとりごとが空気をやわらげた',
+    beats: [
+      ['s', '……', { pauseBefore: 3.4, pace: 'slow', whisper: true }],
+      ['m', '……さっきから、風鈴より波の音ばっかり聞こえるね', { pauseBefore: 1.0, pace: 'slow', pose: 'lookup', emotion: 'calm', whisper: true }],
+      ['b', '……あー、ほんとだ。なんか静かだな', { pauseBefore: 1.0, pace: 'slow', pose: 'sit', emotion: 'calm', whisper: true }],
+      ['m', 'たまにはこういう時間があってもいいのかも', { pauseBefore: 1.1, pace: 'slow', pose: 'sit', emotion: 'warm', whisper: true }],
+      ['a', '……まあ、そうだね', { pauseBefore: 1.0, pace: 'slow', pose: 'sit', emotion: 'shy', whisper: true }],
+    ],
+  },
 ];
 
 function _scPick(arr, rng) {
@@ -581,9 +625,14 @@ export function composeHandcraftedDrama(world, intent, recentDramaIds = []) {
   const clashAxis = world.residents[roles.a]?.valueAxisKey || '';
 
   let pool = MINI_DRAMAS.filter((d) => d.intent === intent);
+  let picked = null;
   if (intent === 'friction') {
     const axisMatch = pool.filter((d) => d.axisKey === clashAxis);
-    if (axisMatch.length > 0) pool = axisMatch;
+    const freshAxis = axisMatch.filter((d) => !recentSet.has(d.id));
+    const freshAny = pool.filter((d) => !recentSet.has(d.id));
+    if (freshAxis.length > 0) pool = freshAxis;
+    else if (freshAny.length > 0) pool = freshAny;
+    else if (axisMatch.length > 0) pool = axisMatch;
   } else if (intent === 'offering_weather') {
     const wMatch = pool.filter((d) => d.weather === world.weather);
     if (wMatch.length > 0) {
@@ -607,7 +656,7 @@ export function composeHandcraftedDrama(world, intent, recentDramaIds = []) {
 
   if (pool.length === 0) return null;
   const fresh = pool.filter((d) => !recentSet.has(d.id));
-  const picked = _scPick(fresh.length > 0 ? fresh : pool, world.rng);
+  picked = _scPick(fresh.length > 0 ? fresh : pool, world.rng);
 
   // For pole-specific clash dramas, ensure 'a' maps to pole a and 'b' maps to pole b
   let effectiveRoles = roles;
@@ -899,21 +948,9 @@ export function composeOfflineRichScene(world, trigger = { kind: 'atmosphere' },
   }
 
   // Direct offering / diurnal / relation-stage dramas
-  if (['offering_tea', 'offering_chime', 'offering_weather', 'goodnight', 'morning_wake', 'friction', 'mending'].includes(kind)) {
+  if (['offering_tea', 'offering_chime', 'offering_weather', 'goodnight', 'morning_wake', 'friction', 'rift', 'mending'].includes(kind)) {
     const drama = composeHandcraftedDrama(world, kind, recentDramaIds);
     if (drama) return drama;
-  }
-
-  if (kind === 'rift') {
-    const drama = composeHandcraftedDrama(world, 'friction', recentDramaIds);
-    if (drama) {
-      drama.relationUpdate = {
-        ...(drama.relationUpdate || {}),
-        tensionDelta: 0.08,
-        note: `${world.residents[roles.a].name}と${world.residents[roles.b].name}のあいだで、まだ言葉がぎこちない`,
-      };
-      return drama;
-    }
   }
 
   if (kind === 'daily_word' && topicObj && topicObj.word) {

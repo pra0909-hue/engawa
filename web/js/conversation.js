@@ -213,6 +213,7 @@ export class EngawaConversationDirector {
     this.activeSceneDramaId = '';
     this.activeRelationUpdate = null;
     this.lastEmittedEntry = null;
+    this.lastIntent = '';
   }
 
   restoreHistory(lines) {
@@ -229,6 +230,7 @@ export class EngawaConversationDirector {
     this.prefetchedScene = null;
     this.activeRelationUpdate = null;
     this.activeSceneDramaId = '';
+    this.lastIntent = '';
     this.turnTimer = 0;
     this.pauseTimer = Math.min(this.pauseTimer, 1.0);
   }
@@ -240,37 +242,49 @@ export class EngawaConversationDirector {
   }
 
   _chooseNextTrigger(world) {
+    const finish = (tr) => {
+      this.lastIntent = tr.kind;
+      return tr;
+    };
     if (world.pendingTrigger) {
       const tr = world.pendingTrigger;
       world.pendingTrigger = null;
       this.lastWasNews = false;
-      return tr;
+      return finish(tr);
     }
     if (world.isAllAsleep()) {
       this.lastWasNews = false;
-      return { kind: 'sleep_mumble' };
+      return finish({ kind: 'sleep_mumble' });
     }
     if (world.memoText && !world.memoRead && world.memoTimer > 4) {
       this.lastWasNews = false;
-      return { kind: 'offering_memo', memo: world.memoText };
+      return finish({ kind: 'offering_memo', memo: world.memoText });
     }
 
     this.sceneCount += 1;
     const rel = world.relation || { stage: 'calm', tension: 0.1, scenesInStage: 0, unresolvedThreads: [] };
     const roll = world.rng();
+    const prevWasTense = this.lastIntent === 'friction' || this.lastIntent === 'rift';
 
-    // 1. Relation lifecycle priority
+    // 1. Relation lifecycle priority (with organic 3rd-person mediator reconciliation & breathing room)
     if (rel.stage === 'mending') {
       this.lastWasNews = false;
-      return { kind: 'mending' };
+      return finish({ kind: 'mending' });
     }
-    if (rel.stage === 'rift' && (rel.scenesInStage || 0) < 2 && roll < 0.72) {
-      this.lastWasNews = false;
-      return { kind: 'rift' };
+    if (rel.stage === 'rift') {
+      const sis = rel.scenesInStage || 0;
+      if (sis >= 1 && roll < (sis >= 2 ? 0.85 : 0.55)) {
+        this.lastWasNews = false;
+        return finish({ kind: 'mending' });
+      }
+      if (!prevWasTense && roll < 0.70) {
+        this.lastWasNews = false;
+        return finish({ kind: 'rift' });
+      }
     }
-    if (rel.stage === 'friction' && roll < 0.52) {
+    if (rel.stage === 'friction' && !prevWasTense && roll < 0.38) {
       this.lastWasNews = false;
-      return { kind: 'friction' };
+      return finish({ kind: 'friction' });
     }
 
     // 2. Aged unresolved thread callback
@@ -278,14 +292,14 @@ export class EngawaConversationDirector {
       const thread = world.consumeUnresolvedThread();
       if (thread) {
         this.lastWasNews = false;
-        return { kind: 'thread_callback', thread };
+        return finish({ kind: 'thread_callback', thread });
       }
     }
 
-    // 3. Occasional organic value friction while calm
-    if (rel.stage === 'calm' && this.sceneCount >= 2 && roll < 0.24) {
+    // 3. Occasional organic value friction while calm (never back-to-back)
+    if (rel.stage === 'calm' && !prevWasTense && this.sceneCount >= 2 && roll < 0.24) {
       this.lastWasNews = false;
-      return { kind: 'friction' };
+      return finish({ kind: 'friction' });
     }
 
     // 4. News capped ~30-35%, never back-to-back
@@ -295,17 +309,17 @@ export class EngawaConversationDirector {
         this.recentWords.unshift(topic.word);
         if (this.recentWords.length > 8) this.recentWords.length = 8;
         this.lastWasNews = true;
-        return { kind: 'daily_word', topic };
+        return finish({ kind: 'daily_word', topic });
       }
     }
 
     // 5. Everyday variety mix (solo monologue / duo + late join / memory / slice)
     this.lastWasNews = false;
     const vRoll = world.rng();
-    if (vRoll < 0.18) return { kind: 'solo_monologue' };
-    if (vRoll < 0.42) return { kind: 'duo_plus_late_join' };
-    if (world.memories.length > 0 && vRoll < 0.58) return { kind: 'memory_callback' };
-    return { kind: 'slice' };
+    if (vRoll < 0.18) return finish({ kind: 'solo_monologue' });
+    if (vRoll < 0.42) return finish({ kind: 'duo_plus_late_join' });
+    if (world.memories.length > 0 && vRoll < 0.58) return finish({ kind: 'memory_callback' });
+    return finish({ kind: 'slice' });
   }
 
   _canUseOnline(world, tr, aiConfig) {
@@ -515,6 +529,7 @@ export class EngawaConversationDirector {
           pair: ru.pair,
           topic: this.activeSceneTopic,
           note: ru.note,
+          forceMending: (ru.tensionDelta || 0) <= -0.18,
         });
       }
       if (ru.unresolvedThread) world.pushUnresolvedThread(ru.unresolvedThread);

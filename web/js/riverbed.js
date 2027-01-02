@@ -788,14 +788,19 @@ export class EngawaWorld {
   applyRelationShift(delta, opts = {}) {
     const d = Number(delta) || 0;
     const prevStage = this.relation.stage;
-    this.relation.tension = Math.max(0, Math.min(1, this.relation.tension + d));
+    this.relation.tension = Math.max(0, Math.min(0.85, this.relation.tension + d));
+    if ((opts.forceMending || prevStage === 'rift') && d < 0) {
+      this.relation.tension = Math.min(this.relation.tension, 0.54);
+    }
     const t = this.relation.tension;
     if (Array.isArray(opts.pair) && opts.pair.length === 2) {
       this.relation.riftPair = opts.pair.slice(0, 2);
       this.relation.mediatorIdx = [0, 1, 2].find((k) => !this.relation.riftPair.includes(k)) ?? 2;
     }
     let nextStage = prevStage;
-    if (t >= 0.62) {
+    if ((prevStage === 'rift' || opts.forceMending) && d < 0) {
+      nextStage = t < 0.16 ? 'calm' : 'mending';
+    } else if (t >= 0.62) {
       nextStage = 'rift';
       if (opts.topic) this.relation.riftTopic = String(opts.topic).slice(0, 24);
       if (prevStage !== 'rift') {
@@ -811,8 +816,6 @@ export class EngawaWorld {
           }
         }
       }
-    } else if ((prevStage === 'rift' || opts.forceMending) && d < 0) {
-      nextStage = t < 0.16 ? 'calm' : 'mending';
     } else if (prevStage === 'mending' && d <= 0 && this.relation.scenesInStage < 2 && t >= 0.16) {
       nextStage = 'mending';
     } else if (t >= 0.30) {
